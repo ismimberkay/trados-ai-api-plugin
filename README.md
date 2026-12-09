@@ -6,7 +6,6 @@ Trados Studio 2024 (v18) ve sonrası için LLM tabanlı Translation Provider ekl
 • Framework: .NET Framework 4.8, klasik (SDK olmayan) C# proje biçimi
 • Paket: tek TradosLlmProvider.sdlplugin
 • Durum: 74 birim test, Studio 2024'te kurulu ve çalışır
-• Assembly: strong-name imzalı, PublicKeyToken=121b00563e2c9bcf
 
 İçindekiler
 
