@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<plugin id="TradosLlmProvider" name="Trados LLM Provider" version="1.0.0.0">
+  <extension type="TradosLlmProvider.Provider.LlmTranslationProviderFactory, TradosLlmProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+    <extensionAttribute type="Sdl.LanguagePlatform.TranslationMemoryApi.TranslationProviderFactoryAttribute, Sdl.LanguagePlatform.TranslationMemoryApi, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
+      <constructorArgs />
+      <properties>
+        <property name="Id">TradosLlmProviderFactory</property>
+        <property name="Name">Plugin_Name</property>
+        <property name="Description">Plugin_Description</property>
+      </properties>
+    </extensionAttribute>
+    <auxiliaryExtensionAttributes />
+  </extension>
+  <extension type="TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI, TradosLlmProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+    <extensionAttribute type="Sdl.LanguagePlatform.TranslationMemoryApi.TranslationProviderWinFormsUiAttribute, Sdl.LanguagePlatform.TranslationMemoryApi, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
+      <constructorArgs />
+      <properties>
+        <property name="Id">TradosLlmProviderWinFormsUI</property>
+        <property name="Name">Plugin_Name</property>
+        <property name="Description">Plugin_Description</property>
+      </properties>
+    </extensionAttribute>
+    <auxiliaryExtensionAttributes />
+  </extension>
+</plugin>
