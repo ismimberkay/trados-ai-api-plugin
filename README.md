@@ -11,6 +11,8 @@ Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. 
 
 > **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.1.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 
+![Trados LLM Provider live demo in Trados Studio](Samples/demo.gif)
+
 ---
 
 ## Quick Navigation
