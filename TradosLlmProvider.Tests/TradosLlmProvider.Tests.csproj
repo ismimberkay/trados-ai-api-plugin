@@ -34,6 +34,10 @@
       <HintPath>$(TradosStudioDir)\Sdl.Desktop.IntegrationApi.Extensions.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="Sdl.FileTypeSupport.Framework.Core">
+      <HintPath>$(TradosStudioDir)\Sdl.FileTypeSupport.Framework.Core.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="Sdl.LanguagePlatform.Core">
       <HintPath>$(TradosStudioDir)\Sdl.LanguagePlatform.Core.dll</HintPath>
       <Private>False</Private>

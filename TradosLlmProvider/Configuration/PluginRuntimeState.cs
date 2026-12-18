@@ -5,8 +5,13 @@ namespace TradosLlmProvider.Configuration
 {
     public static class PluginRuntimeState
     {
+        private static readonly TimeSpan ScopedBypassTtl = TimeSpan.FromSeconds(30);
+        private static readonly object BypassSync = new object();
+
         private static int _isTranslationEnabled = 1;
-        private static int _bypassNextCacheRead;
+        private static bool _bypassArmed;
+        private static string _bypassTargetKey;
+        private static DateTime _bypassExpiresUtc;
         private static string _activeUiLanguage = ProviderSettings.DefaultUiLanguage;
 
         public static event EventHandler StateChanged;
@@ -55,12 +60,73 @@ namespace TradosLlmProvider.Configuration
 
         public static void RequestCacheBypass()
         {
-            Interlocked.Exchange(ref _bypassNextCacheRead, 1);
+            lock (BypassSync)
+            {
+                _bypassArmed = true;
+                _bypassTargetKey = null;
+                _bypassExpiresUtc = DateTime.UtcNow.Add(ScopedBypassTtl);
+            }
+        }
+
+        public static void RequestCacheBypass(string segmentSourceText)
+        {
+            var normalized = NormalizeBypassKey(segmentSourceText);
+            lock (BypassSync)
+            {
+                _bypassArmed = true;
+                _bypassTargetKey = string.IsNullOrEmpty(normalized) ? null : normalized;
+                _bypassExpiresUtc = DateTime.UtcNow.Add(ScopedBypassTtl);
+            }
         }
 
         public static bool ConsumeCacheBypass()
         {
-            return Interlocked.Exchange(ref _bypassNextCacheRead, 0) == 1;
+            return ConsumeCacheBypass(null);
+        }
+
+        public static bool ConsumeCacheBypass(string segmentSourceText)
+        {
+            lock (BypassSync)
+            {
+                if (!_bypassArmed)
+                {
+                    return false;
+                }
+
+                if (DateTime.UtcNow > _bypassExpiresUtc)
+                {
+                    _bypassArmed = false;
+                    _bypassTargetKey = null;
+                    return false;
+                }
+
+                if (_bypassTargetKey != null)
+                {
+                    var candidate = NormalizeBypassKey(segmentSourceText);
+                    if (!string.Equals(_bypassTargetKey, candidate, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                }
+
+                _bypassArmed = false;
+                _bypassTargetKey = null;
+                return true;
+            }
+        }
+
+        public static void ClearCacheBypass()
+        {
+            lock (BypassSync)
+            {
+                _bypassArmed = false;
+                _bypassTargetKey = null;
+            }
+        }
+
+        private static string NormalizeBypassKey(string text)
+        {
+            return (text ?? string.Empty).Trim();
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using TradosLlmProvider.Configuration;
@@ -46,7 +47,8 @@ namespace TradosLlmProvider.Quality
                 return Array.Empty<TaggedTextElement>();
             }
 
-            var encoded = TagPlaceholderCodec.Encode(request.Elements ?? Array.Empty<TaggedTextElement>());
+            var elements = request.Elements ?? Array.Empty<TaggedTextElement>();
+            var encoded = TagPlaceholderCodec.Encode(elements);
             var prompt = _settings.BuildSystemPrompt(
                 request.SourceLanguage,
                 request.TargetLanguage,
@@ -57,7 +59,8 @@ namespace TradosLlmProvider.Quality
                 ? TranslationCacheKey.Create(encoded.Text, request.SourceLanguage, request.TargetLanguage, _settings.Model, prompt)
                 : null;
 
-            var bypassCacheRead = PluginRuntimeState.ConsumeCacheBypass();
+            var plainSourceText = ExtractPlainSourceText(elements);
+            var bypassCacheRead = PluginRuntimeState.ConsumeCacheBypass(plainSourceText);
             if (cacheKey != null && !bypassCacheRead && _cache.TryGet(cacheKey, out var cached))
             {
                 return encoded.Restore(cached);
@@ -200,6 +203,26 @@ namespace TradosLlmProvider.Quality
 
             var formatted = GlossaryFormatter.FormatForText(GlossaryFormatter.Parse(_settings.GlossaryText), sourceText);
             return string.IsNullOrWhiteSpace(formatted) ? null : formatted;
+        }
+
+        private static string ExtractPlainSourceText(IReadOnlyList<TaggedTextElement> elements)
+        {
+            if (elements == null || elements.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var builder = new StringBuilder();
+            for (var i = 0; i < elements.Count; i++)
+            {
+                var element = elements[i];
+                if (element != null && !element.IsTag && !string.IsNullOrEmpty(element.Text))
+                {
+                    builder.Append(element.Text);
+                }
+            }
+
+            return builder.ToString();
         }
     }
 }

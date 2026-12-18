@@ -2,7 +2,7 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/ismimberkay/trados-ai-api-plugin?label=Download&color=2ea44f)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 [![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B%20(2024)-0078D4)](#compatibility)
-[![Tests](https://img.shields.io/badge/tests-111%20passing-brightgreen)](#tests)
+[![Tests](https://img.shields.io/badge/tests-117%20passing-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Bring fast, low-cost LLMs like DeepSeek—plus Claude, OpenAI, or 100% offline local models (Ollama / LM Studio)—directly into RWS Trados Studio 2024.**
@@ -202,7 +202,7 @@ cd trados-ai-api-plugin
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Configuration Debug -RunTests -CleanInstall
 ```
 
-This rebuilds the solution, runs all **111 unit tests**, packages `.sdlplugin`, validates the manifest, removes stale installations, and installs into Trados Studio *(Studio must be closed)*.
+This rebuilds the solution, runs all **117 unit tests**, packages `.sdlplugin`, validates the manifest, removes stale installations, and installs into Trados Studio *(Studio must be closed)*.
 
 Expected output:
 
@@ -292,7 +292,7 @@ TradosLlmProvider/
   Provider/         Trados ITranslationProvider implementation
   Quality/          Glossary, GlossaryFileParser, PromptPresets, context, tags, batching, pipeline, cache
   UI/               WinForms host, WPF SettingsView, ViewModel, UiLocalization, LlmEditorRibbonActions, RibbonIconFactory, themes
-TradosLlmProvider.Tests/   111 xUnit tests (net48, offline; includes LanguageAndLocalizationTests & PromptPresetsAndGlossaryImportTests)
+TradosLlmProvider.Tests/   117 xUnit tests (net48, offline; includes LanguageAndLocalizationTests & PromptPresetsAndGlossaryImportTests)
 docs/                      Compatibility and release checklist
 BuildPlugin.ps1            Build, test, package, install, uninstall
 ```
@@ -303,7 +303,7 @@ BuildPlugin.ps1            Build, test, package, install, uninstall
 
 ## Tests
 
-111 offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
+117 offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
 
 ```powershell
 msbuild TradosLlmProvider.sln /restore /t:Rebuild /p:Configuration=Debug
