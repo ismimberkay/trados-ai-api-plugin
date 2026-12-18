@@ -4,8 +4,8 @@ An LLM-based Translation Provider plugin for RWS Trados Studio 2024 (v18) and la
 
 - **Target:** Trados Studio 18.0+ (tested on `18.1.4.6694`)
 - **Framework:** .NET Framework 4.8 (classic non-SDK C# project)
-- **Package:** Single `TradosLlmProvider.sdlplugin`
-- **Status:** 74 unit tests passing; installed and verified in Trados Studio 2024
+- **Package:** Single `TradosLlmProvider.sdlplugin` — [Download latest release (v1.1.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+- **Status:** 106 unit tests passing; installed and verified in Trados Studio 2024
 
 ## Table of Contents
 
@@ -32,12 +32,15 @@ An LLM-based Translation Provider plugin for RWS Trados Studio 2024 (v18) and la
 | Area | Description |
 | --- | --- |
 | Multi-provider | DeepSeek, OpenAI (Responses API), Anthropic (Messages API), Custom OpenAI-compatible endpoints |
-| Modern Settings UI | WPF (MVVM + `RelayCommand`) hosted inside WinForms `ElementHost`, with light/dark theme dictionaries |
+| 3-Tab Settings UI & TR/EN | WPF (MVVM + `RelayCommand`) organized into **Connection**, **Language & Prompt**, and **Quality** tabs with Dark/Light theme styling and instant Turkish/English UI switching |
+| Language Overrides & Display Names | Optional Source/Target language overrides (`Auto` default + `⇄ Swap`) and distinguishable provider display names in Trados Studio (e.g., `Trados LLM Provider (DeepSeek - Technical, -> ZH)`) |
+| Style Presets & Live Profile Tester | 4 style presets (**Formal**, **Technical**, **Academic**, **Localization**), zero-cost static examples, live **Test Active** / **Compare 4 Profiles** tester, and fast API-only **Test Connection** |
+| Editor Ribbon Controls | Always-English large **LLM: ON / OFF** toggle (zero API calls when OFF) and **Re-translate** button (one-shot cache bypass) on the Editor **Home** tab with Keyboard Shortcuts support |
 | Secure Key Storage | Windows DPAPI (`ProtectedData`, `CurrentUser`), separate encrypted file per provider |
 | Tag Preservation | Inline tags converted to `⟦TAG_0001⟧` placeholders, verified on response, retried once if corrupted |
 | Context | Neighboring segments included in prompts during batch translation (configurable count) |
-| Glossary | `source=target` term list; only terms matching the current segment are injected into the prompt |
-| Caching | Thread-safe LRU cache keyed by source text, language pair, model, and prompt |
+| Glossary & File Import | `source=target` term list plus `.csv`/`.tsv`/`.txt` import with deduplication; only terms matching the current segment are injected |
+| Caching | Thread-safe LRU cache keyed by source text, language pair, model, and prompt (skips blank responses; supports one-shot bypass) |
 | Batch Mode | Sends tag-free segments as a numbered list in a single request (disabled by default) |
 | Output Cleaning | Strips surrounding quotes, `Translation:` prefixes, and markdown code fences |
 | Error Handling | No retries on 401/403; exponential backoff with `Retry-After` on 429 and 5xx |
@@ -71,7 +74,7 @@ cd trados-ai-api-plugin
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Configuration Debug -RunTests -CleanInstall
 ```
 
-This command rebuilds the solution, runs all 74 tests, packages `.sdlplugin`, validates the manifest, removes old installations, and installs the package into Trados Studio (Studio must be closed).
+This command rebuilds the solution, runs all 106 tests, packages `.sdlplugin`, validates the manifest, removes old installations, and installs the package into Trados Studio (Studio must be closed).
 
 Expected output:
 
@@ -96,7 +99,7 @@ dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build 
 | --- | --- |
 | `-Configuration Debug\|Release` | Build configuration (default: `Debug`) |
 | `-RunTests` | Runs tests with `--no-build` after compilation |
-| `-Install` | Copies package to Studio's Plugins folder (Studio must be closed) |
+| `-Install` | Removes stale `Unpacked` folders and copies the new package to Studio's `Packages` folder (Studio must be closed) |
 | `-CleanInstall` | Removes previous package and unpacked folders before installing |
 | `-Uninstall` | Removes package and unpacked folders; preserves API keys |
 
@@ -121,9 +124,9 @@ Unpacked: %APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
 API Keys: %LOCALAPPDATA%\TradosLlmProvider\*.dpapi
 ```
 
-### Manual Installation
+### Direct Download & Manual Installation
 
-Double-click the `.sdlplugin` file to use the RWS AppStore Integration installer, or copy it directly into the `Packages` folder while Studio is closed.
+Download `TradosLlmProvider.sdlplugin` from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest), close Trados Studio 18, and double-click the `.sdlplugin` file to use the RWS AppStore Integration installer—or copy it directly into the `Packages` folder while Studio is closed.
 
 > **Unsigned Plug-in Prompt on Startup:** Because this `.sdlplugin` is distributed outside the RWS AppStore, Trados Studio will display an **"Unsigned Trados Studio Plug-in Found"** warning dialog when starting up. This is expected—click **Yes** to load the plug-in.
 
@@ -144,6 +147,13 @@ API keys are preserved by default. To remove them completely, delete `%LOCALAPPD
 5. Choose a provider, enter your API key, verify with **Test Connection**, and save.
 6. Translate segments in the Editor or run **Batch Tasks > Pre-translate Files**.
 
+### Editor Home Ribbon Controls
+
+When a document is open in the Editor, the **LLM Provider** group on the **Home** tab provides two large controls (always in English, assignable under **File > Options > Keyboard Shortcuts**):
+
+- **LLM: ON / OFF:** Pauses or resumes LLM lookups immediately without mutating Project Settings. While **OFF**, single and batch lookups return empty results with zero API calls and no cache side effects.
+- **Re-translate:** Arms a one-shot cache bypass and triggers a fresh translation lookup on the active segment via Trados Studio's native active-segment lookup, updating the cache with the new result. Automatically disabled while **LLM: OFF**.
+
 ## Providers & Defaults
 
 | Provider | Endpoint | Default Model | API Key | Notes |
@@ -157,14 +167,19 @@ Suggested models are dropdown presets only; the model field accepts any custom m
 
 ## Settings
 
-The settings dialog is organized into six sections:
+The settings dialog uses a **3-tab layout** with Dark/Light theme styling, a top-right **TR / EN** UI language toggle, and a fixed bottom bar for **Test Connection** (fast API-only connectivity/auth/model check), live validation summary, **Cancel**, and **Save**:
 
-- **Provider:** Switches between the four providers and loads the corresponding endpoint, defaults, and saved key.
-- **API Key:** Masked input with show/hide toggle (optional for Custom).
-- **Connection:** Editable model dropdown and base URL with inline validation.
-- **Parameters:** Temperature (0–2), Max Tokens, timeout (seconds), and DeepSeek thinking-mode toggle.
-- **Prompt Template:** Free-text template requiring `{text}`. Supported variables: `{sourceLang}`, `{targetLang}`, `{text}`, `{context}`, `{glossary}`.
-- **Quality:** Glossary (`source=target` per line), context segment count (0–10), in-memory cache toggle, and batch mode/size (2–50).
+- **Connection tab:**
+  - **Provider:** Switches between the four providers and loads defaults and per-provider encrypted API keys.
+  - **API Key & Connection:** Masked key input with show/hide toggle (optional for Custom), editable model dropdown, and base URL with inline validation.
+  - **Parameters:** Temperature (0–2), Max Tokens, timeout (seconds), and DeepSeek thinking-mode toggle.
+- **Language & Prompt tab:**
+  - **Translation Languages:** Optional editable **Source Language** and **Target Language** overrides (defaulting to `Auto` / Trados project language) with a one-click **⇄ Swap** button.
+  - **Prompt Template & Presets:** Free-text template requiring `{text}` (`{sourceLang}`, `{targetLang}`, `{text}`, `{context}`, `{glossary}`) plus 5 presets (**General / Balanced**, **Formal & Corporate**, **Technical**, **Academic**, **Localization / Natural**). Active preset and language overrides are reflected in Trados Studio's provider display name (e.g., `Trados LLM Provider (DeepSeek - Technical, -> ZH)`).
+  - **Profile Examples & Live Profile Test:** Built-in zero-cost static examples across the 4 distinct style profiles plus an interactive box to run **Test Active** (1 live call) or **Compare 4 Profiles** (sequential 4-profile comparison).
+- **Quality tab:**
+  - **Glossary:** `source=target` term list with **Import File...** supporting `.csv`, `.tsv`, and `.txt` (UTF-8 with/without BOM, quoted CSV fields, `=`, `\t`, `,`, `;` delimiters) and deduplicating merge.
+  - **Context, Cache & Batch:** Context segment count (0–10), in-memory cache toggle, and batch mode/size (2–50).
 
 Provider settings are persisted through Studio's provider state using per-provider URIs (`tradosllm://deepseek`, `tradosllm://openai`, `tradosllm://anthropic`, `tradosllm://custom`). API keys are never written to URIs or Studio state.
 
@@ -192,8 +207,12 @@ Studio
   └─ LlmTranslationProviderWinFormsUI       (ITranslationProviderWinFormsUI)
        └─ SettingsWindow (WinForms Form)
             └─ ElementHost
-                 └─ SettingsView (WPF UserControl)
+                 └─ SettingsView (WPF UserControl, 3 tabs + TR/EN UiLocalization)
                       └─ SettingsViewModel
+
+  └─ LlmEditorRibbonGroup                   (AbstractRibbonGroup, Editor Home tab)
+       ├─ ToggleLlmTranslationAction        (LLM: ON / OFF via PluginRuntimeState)
+       └─ RetranslateActiveSegmentAction    (One-shot cache bypass + active lookup)
 ```
 
 All HTTP clients share `JsonChatTranslationClientBase` with TLS 1.2+, configurable timeout, `CancellationToken` support, immediate failure on permanent errors (400/401/402/403/404), and exponential backoff with `Retry-After` on 429/5xx.
@@ -202,20 +221,20 @@ All HTTP clients share `JsonChatTranslationClientBase` with TLS 1.2+, configurab
 
 ```text
 TradosLlmProvider/
-  Clients/          Provider clients and error descriptions
-  Configuration/    Provider enum, settings model, DPAPI store, validator
+  Clients/          Provider clients and TR/EN error descriptions
+  Configuration/    Provider enum, settings model, LanguageCatalog, PluginRuntimeState, DPAPI store, validator
   DeepSeek/         IChatTranslationClient and DeepSeek client
   Provider/         Trados ITranslationProvider implementation
-  Quality/          Glossary, context, tags, batching, pipeline, cache
-  UI/               WinForms host, WPF SettingsView, ViewModel, themes
-TradosLlmProvider.Tests/   74 xUnit tests (net48, offline)
+  Quality/          Glossary, GlossaryFileParser, PromptPresets, context, tags, batching, pipeline, cache
+  UI/               WinForms host, WPF SettingsView, ViewModel, UiLocalization, LlmEditorRibbonActions, RibbonIconFactory, themes
+TradosLlmProvider.Tests/   106 xUnit tests (net48, offline; includes LanguageAndLocalizationTests & PromptPresetsAndGlossaryImportTests)
 docs/                      Compatibility and release checklist
 BuildPlugin.ps1            Build, test, package, install, uninstall
 ```
 
 ## Tests
 
-74 offline xUnit tests using `RecordingHttpMessageHandler` (no live network calls):
+106 offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
 
 ```powershell
 msbuild TradosLlmProvider.sln /restore /t:Rebuild /p:Configuration=Debug
