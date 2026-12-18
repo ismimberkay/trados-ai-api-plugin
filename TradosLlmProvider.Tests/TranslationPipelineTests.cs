@@ -36,6 +36,7 @@ namespace TradosLlmProvider.Tests
         }
     }
 
+    [Collection("PluginRuntimeState")]
     public sealed class TranslationPipelineTests
     {
         private static ProviderSettings CreateSettings()

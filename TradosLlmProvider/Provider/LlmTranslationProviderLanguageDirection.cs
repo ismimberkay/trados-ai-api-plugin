@@ -47,6 +47,11 @@ namespace TradosLlmProvider.Provider
                 return Array.Empty<SearchResults>();
             }
 
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                return CreateEmptyResultsArray(segments, null);
+            }
+
             if (_provider.Settings.EnableBatch && !ContainsTaggedSegment(segments))
             {
                 return TranslatePlainTextBatches(segments, null);
@@ -67,6 +72,11 @@ namespace TradosLlmProvider.Provider
             if (segments == null)
             {
                 return Array.Empty<SearchResults>();
+            }
+
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                return CreateEmptyResultsArray(segments, mask);
             }
 
             if (_provider.Settings.EnableBatch && !ContainsTaggedSegment(segments))
@@ -188,6 +198,11 @@ namespace TradosLlmProvider.Provider
                     .GetAwaiter()
                     .GetResult();
 
+                if (!PluginRuntimeState.IsTranslationEnabled || translatedElements.Count == 0)
+                {
+                    return results;
+                }
+
                 var targetSegment = BuildTargetSegment(translatedElements);
                 return BuildSearchResults(segment, targetSegment, _provider.Settings.Model);
             }
@@ -195,24 +210,12 @@ namespace TradosLlmProvider.Provider
 
         private SearchResults[] TranslatePlainTextBatches(Segment[] segments, bool[] mask)
         {
-            var results = new SearchResults[segments.Length];
             if (!PluginRuntimeState.IsTranslationEnabled)
             {
-                for (var i = 0; i < segments.Length; i++)
-                {
-                    if (mask != null && i < mask.Length && !mask[i])
-                    {
-                        results[i] = null;
-                    }
-                    else
-                    {
-                        results[i] = segments[i] == null ? new SearchResults() : CreateEmptyResults(segments[i]);
-                    }
-                }
-
-                return results;
+                return CreateEmptyResultsArray(segments, mask);
             }
 
+            var results = new SearchResults[segments.Length];
             EnsureApiKeyConfigured();
 
             var selectedIndices = new List<int>();
@@ -262,6 +265,11 @@ namespace TradosLlmProvider.Provider
                         .GetAwaiter()
                         .GetResult();
 
+                    if (!PluginRuntimeState.IsTranslationEnabled)
+                    {
+                        return CreateEmptyResultsArray(segments, mask);
+                    }
+
                     for (var j = 0; j < count; j++)
                     {
                         var originalIndex = selectedIndices[offset + j];
@@ -272,6 +280,24 @@ namespace TradosLlmProvider.Provider
                             targetSegment,
                             _provider.Settings.Model);
                     }
+                }
+            }
+
+            return results;
+        }
+
+        private SearchResults[] CreateEmptyResultsArray(Segment[] segments, bool[] mask)
+        {
+            var results = new SearchResults[segments.Length];
+            for (var i = 0; i < segments.Length; i++)
+            {
+                if (mask != null && i < mask.Length && !mask[i])
+                {
+                    results[i] = null;
+                }
+                else
+                {
+                    results[i] = segments[i] == null ? new SearchResults() : CreateEmptyResults(segments[i]);
                 }
             }
 

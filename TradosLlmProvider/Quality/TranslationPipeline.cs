@@ -73,6 +73,11 @@ namespace TradosLlmProvider.Quality
             var restored = await TagRetryCoordinator.TranslateAsync(encoded, translate, cancellationToken)
                 .ConfigureAwait(false);
 
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                return Array.Empty<TaggedTextElement>();
+            }
+
             if (cacheKey != null)
             {
                 var cleaned = TranslationOutputCleaner.Clean(lastResponse);

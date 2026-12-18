@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using Sdl.Desktop.IntegrationApi;
 using Sdl.Desktop.IntegrationApi.Extensions;
 using Sdl.Desktop.IntegrationApi.Extensions.Internal;
@@ -16,7 +18,7 @@ namespace TradosLlmProvider.UI
 
     [Action("TradosLlmProviderToggleTranslationAction", typeof(EditorController), Name = "ToggleTranslation_Name", Description = "ToggleTranslation_Description")]
     [ActionLayout(typeof(LlmEditorRibbonGroup), 10, DisplayType.Large, "", false)]
-    public sealed class ToggleLlmTranslationAction : AbstractAction
+    public sealed class ToggleLlmTranslationAction : AbstractViewControllerAction<EditorController>
     {
         public override void Initialize()
         {
@@ -29,6 +31,13 @@ namespace TradosLlmProvider.UI
         protected override void Execute()
         {
             PluginRuntimeState.ToggleTranslationEnabled();
+            try
+            {
+                StudioTranslationCacheCleaner.ClearAllDocuments(Controller);
+            }
+            catch
+            {
+            }
         }
 
         private void OnRuntimeStateChanged(object sender, EventArgs e)
@@ -74,6 +83,7 @@ namespace TradosLlmProvider.UI
                 return;
             }
 
+            StudioTranslationCacheCleaner.ClearDocument(document);
             PluginRuntimeState.RequestCacheBypass();
             try
             {
@@ -94,6 +104,103 @@ namespace TradosLlmProvider.UI
         private void UpdateEnabledState()
         {
             Enabled = PluginRuntimeState.IsTranslationEnabled;
+        }
+    }
+
+    internal static class StudioTranslationCacheCleaner
+    {
+        public static void ClearAllDocuments(EditorController controller)
+        {
+            if (controller == null)
+            {
+                return;
+            }
+
+            var cleared = new HashSet<object>();
+            try
+            {
+                var documents = controller.GetDocuments();
+                if (documents != null)
+                {
+                    foreach (var document in documents)
+                    {
+                        if (document != null && cleared.Add(document))
+                        {
+                            ClearDocument(document);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                var activeDocument = controller.ActiveDocument;
+                if (activeDocument != null && cleared.Add(activeDocument))
+                {
+                    ClearDocument(activeDocument);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        public static bool ClearDocument(object document)
+        {
+            if (document == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                var docType = document.GetType();
+                var internalDocProp = docType.GetProperty(
+                    "InternalDocument",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                var internalDoc = internalDocProp?.GetValue(document, null) ?? document;
+                if (internalDoc == null)
+                {
+                    return false;
+                }
+
+                var internalType = internalDoc.GetType();
+                var clearMethod = internalType.GetMethod(
+                    "ClearTranslationCache",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    Type.EmptyTypes,
+                    null);
+                if (clearMethod != null)
+                {
+                    clearMethod.Invoke(internalDoc, null);
+                    return true;
+                }
+
+                var cacheProp = internalType.GetProperty(
+                    "TranslationsCache",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                var cache = cacheProp?.GetValue(internalDoc, null);
+                var cacheClearMethod = cache?.GetType().GetMethod(
+                    "Clear",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null,
+                    Type.EmptyTypes,
+                    null);
+                if (cacheClearMethod != null)
+                {
+                    cacheClearMethod.Invoke(cache, null);
+                    return true;
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
         }
     }
 }
