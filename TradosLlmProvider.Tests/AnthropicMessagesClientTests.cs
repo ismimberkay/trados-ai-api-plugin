@@ -72,6 +72,7 @@ namespace TradosLlmProvider.Tests
             Assert.Equal("claude-sonnet-5-5", payload["model"]);
             Assert.Equal("Translate only.", payload["system"]);
             Assert.Equal(1024, Convert.ToInt32(payload["max_tokens"]));
+            Assert.False(payload.ContainsKey("temperature"));
 
             var messages = (object[])payload["messages"];
             var first = (Dictionary<string, object>)messages.Single();

@@ -13,10 +13,10 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="Plugin_Name" xml:space="preserve">
-    <value>Trados LLM Provider (DeepSeek)</value>
+    <value>Trados LLM Provider</value>
   </data>
   <data name="Plugin_Description" xml:space="preserve">
-    <value>Translates plain-text segments using DeepSeek Chat Completions API.</value>
+    <value>Translates segments with inline tag preservation using DeepSeek, OpenAI, Anthropic Claude, or custom OpenAI-compatible LLM endpoints.</value>
   </data>
   <data name="RibbonGroup_Name" xml:space="preserve">
     <value>LLM Provider</value>

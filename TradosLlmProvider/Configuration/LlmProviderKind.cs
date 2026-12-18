@@ -46,7 +46,7 @@ namespace TradosLlmProvider.Configuration
             UriHost = "openai",
             Endpoint = "https://api.openai.com/v1/responses",
             Model = "gpt-6.2-astra",
-            SuggestedModels = new[] { "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6-luna" },
+            SuggestedModels = new[] { "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna" },
             RequiresApiKey = true,
             RequiresHttps = true,
             SupportsThinkingToggle = false

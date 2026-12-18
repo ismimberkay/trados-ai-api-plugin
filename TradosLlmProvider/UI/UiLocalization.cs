@@ -53,11 +53,6 @@ namespace TradosLlmProvider.UI
             ["PresetLocalization"] = "Yerelleştirme / Doğal",
             ["PresetCustom"] = "Özel",
 
-            ["RibbonToggleOn"] = "LLM: AÇIK",
-            ["RibbonToggleOff"] = "LLM: KAPALI",
-            ["RibbonToggleTooltipOn"] = "Trados LLM Provider çevirisi açık. Duraklatmak için tıklayın.",
-            ["RibbonToggleTooltipOff"] = "Trados LLM Provider çevirisi duraklatıldı (API çağrısı yapılmaz). Devam ettirmek için tıklayın.",
-
             ["CardQuality"] = "KALİTE",
             ["LabelGlossary"] = "Terim listesi (her satır kaynak=hedef)",
             ["ButtonImportGlossary"] = "Dosyadan Yükle...",
@@ -162,11 +157,6 @@ namespace TradosLlmProvider.UI
             ["PresetAcademic"] = "Academic",
             ["PresetLocalization"] = "Localization / Natural",
             ["PresetCustom"] = "Custom",
-
-            ["RibbonToggleOn"] = "LLM: ON",
-            ["RibbonToggleOff"] = "LLM: OFF",
-            ["RibbonToggleTooltipOn"] = "Trados LLM Provider translation is enabled. Click to pause.",
-            ["RibbonToggleTooltipOff"] = "Trados LLM Provider translation is paused (no API calls). Click to resume.",
 
             ["CardQuality"] = "QUALITY",
             ["LabelGlossary"] = "Glossary (one source=target per line)",

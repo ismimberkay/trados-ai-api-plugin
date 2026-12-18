@@ -406,7 +406,6 @@ namespace TradosLlmProvider.Clients
                 ["model"] = Options.Model,
                 ["system"] = ResolveSystemPrompt(request),
                 ["max_tokens"] = EffectiveMaxTokens,
-                ["temperature"] = Options.Temperature,
                 ["messages"] = new object[]
                 {
                     new Dictionary<string, object>

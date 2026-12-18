@@ -26,7 +26,7 @@ Manifestte ürün sınırı `minversion="18.0"` olarak tutulur ve üst sınır y
 
 Bu satırda `maxversion` bilinçli olarak yoktur. Amaç, Studio 2024 ve sonrasında aynı paketin denenebilmesidir. RWS eklenti yükleyicisinin üst sınır olmayan paketleri gelecekteki ana sürümlerde nasıl ele alacağını kesin garanti sayma; yeni Studio sürümü çıktığında manuel doğrulama yapılmalıdır.
 
-`TradosLlmProvider.plugin.xml`, provider factory ve WinForms UI extension kayıtlarını aynı assembly sürümüyle tutmalıdır. `AssemblyInfo.cs`, `.plugin.xml` ve `pluginpackage.manifest.xml` sürümleri birbirinden ayrılmamalıdır.
+`TradosLlmProvider.plugin.xml`, provider factory, WinForms UI ve Editor Ribbon (`LlmEditorRibbonGroup`, `ToggleLlmTranslationAction`, `RetranslateActiveSegmentAction`) extension kayıtlarını aynı assembly sürümüyle tutmalıdır. `AssemblyInfo.cs`, `.plugin.xml` ve `pluginpackage.manifest.xml` sürümleri birbirinden ayrılmamalıdır.
 
 ## Kullanılan SDK API yüzeyleri
 
@@ -41,6 +41,7 @@ Aşağıdaki alanlar ileri sürüm risk listesinde izlenmelidir:
 | `ITranslationProviderWinFormsUI` | Ayar ekranı entegrasyonu | Dialog owner ve credential store davranışı değişebilir |
 | `Sdl.LanguagePlatform.Core.Segment` | Segment, text ve tag işleme | Tag nesne modeli değişirse tag koruma katmanı uyarlanır |
 | `Sdl.LanguagePlatform.TranslationMemory.SearchResults` | Çeviri sonucu döndürme | Skor/origin metadata alanları değişebilir |
+| `Sdl.Desktop.IntegrationApi` / `Sdl.TranslationStudioAutomation.IntegrationApi` | Editor Home sekmesi Ribbon grubu ve `LLM: ON/OFF` + `Re-translate` aksiyonları | `EditorController` ve `AbstractViewControllerAction` imzaları değişebilir |
 
 ## Gelecekteki kırılma riskleri
 
@@ -92,10 +93,11 @@ Paket kurulum yolu:
 %APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
 ```
 
-Studio'nun açılışta paketi açabileceği yer:
+Studio'nun açılışta paketi açabileceği yerler (Roaming ve Local profil dizinleri; `BuildPlugin.ps1` her ikisini de temizler):
 
 ```text
-%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked
+%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
+%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
 ```
 
 API anahtarlarının DPAPI ile şifreli yerel kopyaları:

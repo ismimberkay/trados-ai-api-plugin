@@ -9,7 +9,7 @@
 
 Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. **Trados LLM Provider** is a free, open-source **BYOK (Bring Your Own Key)** translation provider built for real-world translation volume: sub-second segment responses, inline tag protection, glossary injection, style presets, and zero middleman servers.
 
-> **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.1.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+> **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.1.1)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 
 ![Trados LLM Provider live demo in Trados Studio](Samples/demo.gif)
 
@@ -38,7 +38,7 @@ Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. 
 Close **Trados Studio**, open **Command Prompt (`cmd`)**, paste the command below, and press **Enter** *(no extra tools or Visual Studio required—it downloads the latest `.sdlplugin`, clears old unpacked cache, and installs automatically)*:
 
 ```cmd
-mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & curl -L -o "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin" "https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest/download/TradosLlmProvider.sdlplugin"
+mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & rmdir /s /q "%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & curl -L -o "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin" "https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest/download/TradosLlmProvider.sdlplugin"
 ```
 
 ### Option 2: Manual Download
@@ -103,7 +103,7 @@ When a document is open in the Editor, the **LLM Provider** group on the **Home*
 
 | Area | Capability |
 | :--- | :--- |
-| **Multi-Provider** | DeepSeek, OpenAI (Responses API), Anthropic Claude (Messages API), and Custom OpenAI-compatible local endpoints (LM Studio, Ollama). |
+| **Multi-Provider** | DeepSeek, OpenAI (Responses API), Anthropic Claude (Messages API), and Custom OpenAI-compatible local or remote endpoints (LM Studio, Ollama, etc.). |
 | **3-Tab Settings UI & TR/EN** | Modern WPF UI (MVVM + `RelayCommand`) organized into *Connection*, *Language & Prompt*, and *Quality* tabs with Dark/Light theme styling and instant Turkish/English switching. |
 | **Language Overrides & Display Names** | Optional Source/Target language overrides (`Auto` default + `⇄ Swap`) and distinguishable display names in Studio (e.g., `Trados LLM Provider (DeepSeek - Technical, -> ZH)`). |
 | **Style Presets & Live Profile Tester** | 5 presets (*General / Balanced*, *Formal & Corporate*, *Technical*, *Academic*, *Localization / Natural*), zero-cost static examples, live **Test Active** / **Compare 4 Profiles**, and fast API-only **Test Connection**. |
@@ -151,9 +151,10 @@ Provider settings are persisted in Studio using per-provider URIs (`tradosllm://
 ### Uninstall & File Paths
 
 ```text
-Package:  %APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
-Unpacked: %APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
-API Keys: %LOCALAPPDATA%\TradosLlmProvider\*.dpapi
+Package:          %APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
+Unpacked (Roam):  %APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
+Unpacked (Local): %LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
+API Keys:         %LOCALAPPDATA%\TradosLlmProvider\*.dpapi
 ```
 
 To uninstall, close Trados Studio and either delete the `Package` and `Unpacked` paths above or run:
@@ -210,7 +211,7 @@ Expected output:
 
 ```text
 Created package: ...\bin\Debug\TradosLlmProvider.sdlplugin
-Verified PluginPackage manifest: Trados LLM Provider v1.1.0.0
+Verified PluginPackage manifest: Trados LLM Provider v1.1.1.0
 Installed package to: ...\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
 ```
 
@@ -284,7 +285,7 @@ Studio
        └─ RetranslateActiveSegmentAction    (One-shot cache bypass + active lookup)
 ```
 
-All HTTP clients share `JsonChatTranslationClientBase` with TLS 1.2+, configurable timeout, `CancellationToken` support, immediate failure on permanent errors (`400/401/402/403/404`), and exponential backoff with `Retry-After` on `429/5xx`.
+`OpenAiResponsesTranslationClient`, `AnthropicMessagesTranslationClient`, and `OpenAiCompatibleChatCompletionsClient` share `JsonChatTranslationClientBase`, while `DeepSeekChatTranslationClient` implements `IDisposableChatTranslationClient` directly; all HTTP clients enforce TLS 1.2+, configurable timeout, `CancellationToken` support, immediate failure on permanent errors (`400/401/402/403/404`), and exponential backoff with `Retry-After` on `429/5xx`.
 
 ```text
 TradosLlmProvider/
@@ -319,7 +320,7 @@ dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build 
 * **Plugin appears in Plug-ins list but not in Translation Providers:** Usually caused by an unsigned assembly or mismatched `PublicKeyToken` in `plugin.xml`. `BuildPlugin.ps1` enforces strong-name signing with `TradosLlmProvider.snk` and rewrites the token automatically.
 * **`MSB4019: Microsoft.WinFX.targets was not found`:** Use Visual Studio `msbuild` instead of `dotnet build`.
 * **PowerShell script execution disabled:** Run with `-ExecutionPolicy Bypass` as shown in Quick Build & Install.
-* **Studio logs:** Check `%APPDATA%\Trados\Trados Studio\Studio18\logs\` for `TradosLlmProvider` or `PluginFrameworkException`.
+* **Studio logs:** Check `%APPDATA%\Trados\Trados Studio\18\` / `%LOCALAPPDATA%\Trados\Trados Studio\18\` (and `%APPDATA%\Trados\Trados Studio\Studio18\logs\`) for `TradosLlmProvider` or `PluginFrameworkException`, or run `.\DiagnosePlugin.ps1`.
 
 <details>
 <summary><strong>Read-Only Diagnostic Scripts (run with Studio closed)</strong></summary>
