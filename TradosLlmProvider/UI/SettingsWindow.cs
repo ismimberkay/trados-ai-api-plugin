@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Drawing;
 using System.Windows.Forms;
 using System.Windows.Forms.Integration;
@@ -21,7 +22,11 @@ namespace TradosLlmProvider.UI
             string existingApiKey,
             Func<LlmProviderKind, string> apiKeyLoader)
         {
-            Text = "Trados LLM Provider - Ayarlar";
+            _viewModel = new SettingsViewModel(settings, existingApiKey, apiKeyLoader);
+            _viewModel.CloseRequested += OnCloseRequested;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+
+            Text = _viewModel.WindowTitle;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
             MinimizeBox = false;
@@ -30,9 +35,6 @@ namespace TradosLlmProvider.UI
             ClientSize = new Size(780, 720);
             MinimumSize = new Size(760, 620);
             Font = new Font("Segoe UI", 9F);
-
-            _viewModel = new SettingsViewModel(settings, existingApiKey, apiKeyLoader);
-            _viewModel.CloseRequested += OnCloseRequested;
 
             _elementHost = new ElementHost
             {
@@ -55,10 +57,19 @@ namespace TradosLlmProvider.UI
             if (disposing)
             {
                 _viewModel.CloseRequested -= OnCloseRequested;
+                _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
                 _elementHost.Dispose();
             }
 
             base.Dispose(disposing);
+        }
+
+        private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(SettingsViewModel.WindowTitle))
+            {
+                Text = _viewModel.WindowTitle;
+            }
         }
 
         private void OnCloseRequested(object sender, bool accepted)

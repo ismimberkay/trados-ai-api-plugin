@@ -41,6 +41,11 @@ namespace TradosLlmProvider.Quality
                 throw new ArgumentNullException(nameof(request));
             }
 
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                return Array.Empty<TaggedTextElement>();
+            }
+
             var encoded = TagPlaceholderCodec.Encode(request.Elements ?? Array.Empty<TaggedTextElement>());
             var prompt = _settings.BuildSystemPrompt(
                 request.SourceLanguage,
@@ -52,7 +57,8 @@ namespace TradosLlmProvider.Quality
                 ? TranslationCacheKey.Create(encoded.Text, request.SourceLanguage, request.TargetLanguage, _settings.Model, prompt)
                 : null;
 
-            if (cacheKey != null && _cache.TryGet(cacheKey, out var cached))
+            var bypassCacheRead = PluginRuntimeState.ConsumeCacheBypass();
+            if (cacheKey != null && !bypassCacheRead && _cache.TryGet(cacheKey, out var cached))
             {
                 return encoded.Restore(cached);
             }
@@ -69,7 +75,11 @@ namespace TradosLlmProvider.Quality
 
             if (cacheKey != null)
             {
-                _cache.Set(cacheKey, TranslationOutputCleaner.Clean(lastResponse));
+                var cleaned = TranslationOutputCleaner.Clean(lastResponse);
+                if (!string.IsNullOrWhiteSpace(cleaned))
+                {
+                    _cache.Set(cacheKey, cleaned);
+                }
             }
 
             return restored;
@@ -84,6 +94,17 @@ namespace TradosLlmProvider.Quality
             if (sourceTexts == null)
             {
                 throw new ArgumentNullException(nameof(sourceTexts));
+            }
+
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                var empty = new string[sourceTexts.Count];
+                for (var i = 0; i < empty.Length; i++)
+                {
+                    empty[i] = string.Empty;
+                }
+
+                return empty;
             }
 
             var response = await _client.TranslateAsync(

@@ -130,10 +130,12 @@ if ([string]::IsNullOrWhiteSpace($publicKeyToken)) {
     throw "Built plug-in assembly is not strong-name signed."
 }
 
+$assemblyVersion = $assemblyName.Version.ToString()
+$escapedVersion = [Regex]::Escape($assemblyVersion)
 $pluginXml = [System.IO.File]::ReadAllText($pluginXmlSourcePath)
-$ownIdentityPattern = '(TradosLlmProvider, Version=1\.0\.0\.0, Culture=neutral, PublicKeyToken=)([0-9a-fA-F]{16}|null)'
+$ownIdentityPattern = '(TradosLlmProvider, Version=' + $escapedVersion + ', Culture=neutral, PublicKeyToken=)([0-9a-fA-F]{16}|null)'
 $pluginXml = [Text.RegularExpressions.Regex]::Replace($pluginXml, $ownIdentityPattern, ('${1}' + $publicKeyToken))
-if ($pluginXml -match 'TradosLlmProvider, Version=1\.0\.0\.0, Culture=neutral, PublicKeyToken=null') {
+if ($pluginXml -match ('TradosLlmProvider, Version=' + $escapedVersion + ', Culture=neutral, PublicKeyToken=null')) {
     throw "Generated plug-in XML still contains an unsigned TradosLlmProvider identity."
 }
 if (-not ($pluginXml -match "PublicKeyToken=$publicKeyToken")) {
@@ -220,6 +222,14 @@ if ($Install -or $CleanInstall) {
     }
     else {
         Assert-StudioClosed
+        $roamingUnpackedRoot = Join-Path $env:APPDATA "Trados\Trados Studio\$studioMajorFolder\Plugins\Unpacked"
+        foreach ($folderName in $unpackedFolderNames) {
+            $unpacked = Join-Path $roamingUnpackedRoot $folderName
+            if (Test-Path -LiteralPath $unpacked) {
+                Remove-Item -LiteralPath $unpacked -Recurse -Force
+                Write-Host "Removed stale unpacked folder: $unpacked"
+            }
+        }
     }
 
     if (-not (Test-Path -LiteralPath $roamingPackagesDir)) {

@@ -18,4 +18,19 @@
   <data name="Plugin_Description" xml:space="preserve">
     <value>Translates plain-text segments using DeepSeek Chat Completions API.</value>
   </data>
+  <data name="RibbonGroup_Name" xml:space="preserve">
+    <value>LLM Provider</value>
+  </data>
+  <data name="ToggleTranslation_Name" xml:space="preserve">
+    <value>LLM: ON</value>
+  </data>
+  <data name="ToggleTranslation_Description" xml:space="preserve">
+    <value>Toggle Trados LLM Provider translation on or off in the Editor.</value>
+  </data>
+  <data name="Retranslate_Name" xml:space="preserve">
+    <value>Re-translate</value>
+  </data>
+  <data name="Retranslate_Description" xml:space="preserve">
+    <value>Bypass cache and request a fresh LLM translation for the active segment.</value>
+  </data>
 </root>

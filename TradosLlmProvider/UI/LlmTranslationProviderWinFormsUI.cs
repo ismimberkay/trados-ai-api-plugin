@@ -91,7 +91,7 @@ namespace TradosLlmProvider.UI
             var providerName = LlmProviderDefaults.For(settings.Provider).DisplayName;
             return new TranslationProviderDisplayInfo
             {
-                Name = "Trados LLM Provider (" + providerName + ")",
+                Name = settings.BuildDisplayName(),
                 TooltipText = string.Format("{0} ({1}) - {2}", providerName, settings.Model, settings.Endpoint)
             };
         }

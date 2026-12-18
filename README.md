@@ -77,7 +77,7 @@ Expected output:
 
 ```text
 Created package: ...\bin\Debug\TradosLlmProvider.sdlplugin
-Verified PluginPackage manifest: Trados LLM Provider v1.0.0.0
+Verified PluginPackage manifest: Trados LLM Provider v1.1.0.0
 Installed package to: ...\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
 ```
 
@@ -124,6 +124,8 @@ API Keys: %LOCALAPPDATA%\TradosLlmProvider\*.dpapi
 ### Manual Installation
 
 Double-click the `.sdlplugin` file to use the RWS AppStore Integration installer, or copy it directly into the `Packages` folder while Studio is closed.
+
+> **Unsigned Plug-in Prompt on Startup:** Because this `.sdlplugin` is distributed outside the RWS AppStore, Trados Studio will display an **"Unsigned Trados Studio Plug-in Found"** warning dialog when starting up. This is expected—click **Yes** to load the plug-in.
 
 ### Uninstall
 

@@ -29,9 +29,12 @@ namespace TradosLlmProvider.Tests
             var pluginVersion = (string)pluginXml.Root.Attribute("version");
             var extensions = pluginXml.Root.Elements("extension").Select(x => (string)x.Attribute("type")).ToArray();
 
-            Assert.Equal("1.0.0.0", pluginVersion);
+            Assert.Equal("1.1.0.0", pluginVersion);
             Assert.Contains(extensions, x => x.Contains("LlmTranslationProviderFactory") && x.Contains("Version=" + pluginVersion));
             Assert.Contains(extensions, x => x.Contains("LlmTranslationProviderWinFormsUI") && x.Contains("Version=" + pluginVersion));
+            Assert.Contains(extensions, x => x.Contains("LlmEditorRibbonGroup") && x.Contains("Version=" + pluginVersion));
+            Assert.Contains(extensions, x => x.Contains("ToggleLlmTranslationAction") && x.Contains("Version=" + pluginVersion));
+            Assert.Contains(extensions, x => x.Contains("RetranslateActiveSegmentAction") && x.Contains("Version=" + pluginVersion));
             Assert.All(extensions, x => Assert.Matches(@"PublicKeyToken=[0-9a-fA-F]{16}$", x));
         }
 

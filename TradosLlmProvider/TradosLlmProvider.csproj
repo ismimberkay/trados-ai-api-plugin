@@ -50,6 +50,14 @@
       <HintPath>$(TradosStudioDir)\Sdl.Core.PluginFramework.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="Sdl.Desktop.IntegrationApi">
+      <HintPath>$(TradosStudioDir)\Sdl.Desktop.IntegrationApi.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Sdl.Desktop.IntegrationApi.Extensions">
+      <HintPath>$(TradosStudioDir)\Sdl.Desktop.IntegrationApi.Extensions.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="Sdl.LanguagePlatform.Core">
       <HintPath>$(TradosStudioDir)\Sdl.LanguagePlatform.Core.dll</HintPath>
       <Private>False</Private>
@@ -60,6 +68,10 @@
     </Reference>
     <Reference Include="Sdl.LanguagePlatform.TranslationMemoryApi">
       <HintPath>$(TradosStudioDir)\Sdl.LanguagePlatform.TranslationMemoryApi.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
+    <Reference Include="Sdl.TranslationStudioAutomation.IntegrationApi">
+      <HintPath>$(TradosStudioDir)\Sdl.TranslationStudioAutomation.IntegrationApi.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="PresentationCore" />
@@ -79,25 +91,32 @@
     <Compile Include="Clients\ChatTranslationClientFactory.cs" />
     <Compile Include="Clients\LlmClients.cs" />
     <Compile Include="Clients\ProviderErrorDescriber.cs" />
+    <Compile Include="Configuration\LanguageCatalog.cs" />
     <Compile Include="Configuration\LlmProviderKind.cs" />
+    <Compile Include="Configuration\PluginRuntimeState.cs" />
     <Compile Include="Configuration\ProviderSettings.cs" />
     <Compile Include="DeepSeek\DeepSeekChatTranslationClient.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Provider\LlmTranslationProvider.cs" />
     <Compile Include="Provider\LlmTranslationProviderFactory.cs" />
     <Compile Include="Provider\LlmTranslationProviderLanguageDirection.cs" />
+    <Compile Include="Quality\GlossaryFileParser.cs" />
+    <Compile Include="Quality\PromptPresets.cs" />
     <Compile Include="Quality\PromptSupport.cs" />
     <Compile Include="Quality\TagPlaceholderCodec.cs" />
     <Compile Include="Quality\TagRetryCoordinator.cs" />
     <Compile Include="Quality\TranslationPipeline.cs" />
     <Compile Include="Quality\TranslationQuality.cs" />
+    <Compile Include="UI\LlmEditorRibbonActions.cs" />
     <Compile Include="UI\LlmTranslationProviderWinFormsUI.cs" />
     <Compile Include="UI\RelayCommand.cs" />
+    <Compile Include="UI\RibbonIconFactory.cs" />
     <Compile Include="UI\SettingsView.xaml.cs">
       <DependentUpon>SettingsView.xaml</DependentUpon>
     </Compile>
     <Compile Include="UI\SettingsViewModel.cs" />
     <Compile Include="UI\SettingsWindow.cs" />
+    <Compile Include="UI\UiLocalization.cs" />
     <Compile Include="UI\ValueConverters.cs" />
   </ItemGroup>
   <ItemGroup>

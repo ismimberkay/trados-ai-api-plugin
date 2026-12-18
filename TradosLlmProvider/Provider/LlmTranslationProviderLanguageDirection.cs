@@ -155,6 +155,11 @@ namespace TradosLlmProvider.Provider
             }
 
             results.SourceSegment = segment.Duplicate();
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                return results;
+            }
+
             EnsureApiKeyConfigured();
 
             var elements = ExtractElements(segment);
@@ -164,8 +169,8 @@ namespace TradosLlmProvider.Provider
                 return results;
             }
 
-            var sourceLangName = ResolveLanguageDisplayName(SourceLanguage, "source");
-            var targetLangName = ResolveLanguageDisplayName(TargetLanguage, "target");
+            var sourceLangName = _provider.Settings.ResolveSourceLanguage(ResolveLanguageDisplayName(SourceLanguage, "source"));
+            var targetLangName = _provider.Settings.ResolveTargetLanguage(ResolveLanguageDisplayName(TargetLanguage, "target"));
 
             using (var client = CreateClient())
             {
@@ -190,9 +195,26 @@ namespace TradosLlmProvider.Provider
 
         private SearchResults[] TranslatePlainTextBatches(Segment[] segments, bool[] mask)
         {
+            var results = new SearchResults[segments.Length];
+            if (!PluginRuntimeState.IsTranslationEnabled)
+            {
+                for (var i = 0; i < segments.Length; i++)
+                {
+                    if (mask != null && i < mask.Length && !mask[i])
+                    {
+                        results[i] = null;
+                    }
+                    else
+                    {
+                        results[i] = segments[i] == null ? new SearchResults() : CreateEmptyResults(segments[i]);
+                    }
+                }
+
+                return results;
+            }
+
             EnsureApiKeyConfigured();
 
-            var results = new SearchResults[segments.Length];
             var selectedIndices = new List<int>();
             var selectedTexts = new List<string>();
 
@@ -221,8 +243,8 @@ namespace TradosLlmProvider.Provider
                 selectedTexts.Add(sourceText);
             }
 
-            var sourceLangName = ResolveLanguageDisplayName(SourceLanguage, "source");
-            var targetLangName = ResolveLanguageDisplayName(TargetLanguage, "target");
+            var sourceLangName = _provider.Settings.ResolveSourceLanguage(ResolveLanguageDisplayName(SourceLanguage, "source"));
+            var targetLangName = _provider.Settings.ResolveTargetLanguage(ResolveLanguageDisplayName(TargetLanguage, "target"));
             var batchSize = Math.Max(2, _provider.Settings.BatchSize);
 
             using (var client = CreateClient())

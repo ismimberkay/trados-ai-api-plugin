@@ -172,5 +172,174 @@ namespace TradosLlmProvider.Tests
             Assert.Contains("1. Hello", client.Requests[0].SourceText);
             Assert.Equal(new[] { "Merhaba", "Günaydın" }, result);
         }
+
+        [Fact]
+        public async Task TranslateAsync_ConsecutiveIdenticalTaggedSegments_ReturnNonEmptyTranslationOnCacheHitWithCurrentTags()
+        {
+            var firstTag = new object();
+            var secondTag = new object();
+            var client = new RecordingChatTranslationClient((request, call) => "⟦TAG_0001⟧Merhaba");
+            var cache = new TranslationMemoryCache(16);
+            var settings = CreateSettings();
+
+            var firstPipeline = new TranslationPipeline(settings, client, cache);
+            var first = await firstPipeline.TranslateAsync(
+                CreateRequest(TaggedTextElement.FromTag(firstTag), TaggedTextElement.FromText("Hello")),
+                CancellationToken.None);
+
+            var secondPipeline = new TranslationPipeline(settings, client, cache);
+            var second = await secondPipeline.TranslateAsync(
+                CreateRequest(TaggedTextElement.FromTag(secondTag), TaggedTextElement.FromText("Hello")),
+                CancellationToken.None);
+
+            Assert.Equal(1, client.CallCount);
+            Assert.Equal(2, first.Count);
+            Assert.Equal(2, second.Count);
+            Assert.Same(firstTag, first[0].TagValue);
+            Assert.Same(secondTag, second[0].TagValue);
+            Assert.Equal("Merhaba", second[1].Text);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_DoesNotCacheEmptyTranslationResponse()
+        {
+            var client = new RecordingChatTranslationClient((request, call) => call == 1 ? "   " : "Merhaba");
+            var cache = new TranslationMemoryCache(16);
+            var pipeline = new TranslationPipeline(CreateSettings(), client, cache);
+
+            var first = await pipeline.TranslateAsync(
+                CreateRequest(TaggedTextElement.FromText("Hello")),
+                CancellationToken.None);
+            var second = await pipeline.TranslateAsync(
+                CreateRequest(TaggedTextElement.FromText("Hello")),
+                CancellationToken.None);
+
+            Assert.Equal(2, client.CallCount);
+            Assert.Empty(first);
+            Assert.Single(second);
+            Assert.Equal("Merhaba", second[0].Text);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_WhenRuntimeToggleDisabled_ShortCircuitsWithoutApiOrCacheAndResumesWhenReenabled()
+        {
+            var client = new RecordingChatTranslationClient((request, call) => "Merhaba");
+            var cache = new TranslationMemoryCache(16);
+            var settings = CreateSettings();
+            var pipeline = new TranslationPipeline(settings, client, cache);
+
+            try
+            {
+                PluginRuntimeState.IsTranslationEnabled = false;
+                var disabledResult = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+
+                Assert.Empty(disabledResult);
+                Assert.Equal(0, client.CallCount);
+
+                PluginRuntimeState.IsTranslationEnabled = true;
+                var resumedResult = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+
+                Assert.Equal(1, client.CallCount);
+                Assert.Single(resumedResult);
+                Assert.Equal("Merhaba", resumedResult[0].Text);
+
+                var cachedResult = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+
+                Assert.Equal(1, client.CallCount);
+                Assert.Equal("Merhaba", cachedResult[0].Text);
+            }
+            finally
+            {
+                PluginRuntimeState.IsTranslationEnabled = true;
+            }
+        }
+
+        [Fact]
+        public async Task TranslateBatchAsync_WhenRuntimeToggleDisabled_ShortCircuitsWithoutApiAndResumesWhenReenabled()
+        {
+            var client = new RecordingChatTranslationClient((request, call) =>
+                "{\"translations\":[\"Merhaba\",\"Günaydın\"]}");
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            try
+            {
+                PluginRuntimeState.IsTranslationEnabled = false;
+                var disabledResult = await pipeline.TranslateBatchAsync(
+                    new[] { "Hello", "Good morning" },
+                    "English",
+                    "Turkish",
+                    CancellationToken.None);
+
+                Assert.Equal(0, client.CallCount);
+                Assert.Equal(new[] { string.Empty, string.Empty }, disabledResult);
+
+                var toggledBackOn = PluginRuntimeState.ToggleTranslationEnabled();
+                Assert.True(toggledBackOn);
+
+                var resumedResult = await pipeline.TranslateBatchAsync(
+                    new[] { "Hello", "Good morning" },
+                    "English",
+                    "Turkish",
+                    CancellationToken.None);
+
+                Assert.Equal(1, client.CallCount);
+                Assert.Equal(new[] { "Merhaba", "Günaydın" }, resumedResult);
+            }
+            finally
+            {
+                PluginRuntimeState.IsTranslationEnabled = true;
+            }
+        }
+
+        [Fact]
+        public async Task TranslateAsync_OneShotCacheBypass_ForcesFreshCallUpdatesCacheAndResumesCacheHits()
+        {
+            var client = new RecordingChatTranslationClient((request, call) => call == 1 ? "İlk çeviri" : "Yeni çeviri");
+            var cache = new TranslationMemoryCache(16);
+            var pipeline = new TranslationPipeline(CreateSettings(), client, cache);
+
+            try
+            {
+                PluginRuntimeState.IsTranslationEnabled = true;
+                PluginRuntimeState.ConsumeCacheBypass();
+
+                var first = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+                var secondCached = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+
+                Assert.Equal(1, client.CallCount);
+                Assert.Equal("İlk çeviri", first[0].Text);
+                Assert.Equal("İlk çeviri", secondCached[0].Text);
+
+                PluginRuntimeState.RequestCacheBypass();
+                var bypassed = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+
+                Assert.Equal(2, client.CallCount);
+                Assert.Equal("Yeni çeviri", bypassed[0].Text);
+
+                var subsequentCached = await pipeline.TranslateAsync(
+                    CreateRequest(TaggedTextElement.FromText("Hello")),
+                    CancellationToken.None);
+
+                Assert.Equal(2, client.CallCount);
+                Assert.Equal("Yeni çeviri", subsequentCached[0].Text);
+            }
+            finally
+            {
+                PluginRuntimeState.IsTranslationEnabled = true;
+                PluginRuntimeState.ConsumeCacheBypass();
+            }
+        }
     }
 }

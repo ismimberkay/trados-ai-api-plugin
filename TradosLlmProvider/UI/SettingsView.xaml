@@ -11,7 +11,6 @@
         <ui:InverseBooleanConverter x:Key="InverseBool" />
         <ui:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis" />
         <ui:StringToVisibilityConverter x:Key="StringToVis" />
-        <ui:ApiKeyVisibilityTextConverter x:Key="ApiKeyToggleText" />
         <ui:EnumToBooleanConverter x:Key="EnumToBool" />
 
         <Style x:Key="Card" TargetType="Border">
@@ -34,12 +33,13 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Margin" Value="0,0,12,0" />
-            <Setter Property="Width" Value="130" />
+            <Setter Property="Width" Value="135" />
         </Style>
 
         <Style x:Key="Input" TargetType="TextBox">
             <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,5" />
@@ -50,7 +50,7 @@
         <Style x:Key="ErrorText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
             <Setter Property="FontSize" Value="11" />
-            <Setter Property="Margin" Value="142,0,0,8" />
+            <Setter Property="Margin" Value="147,0,0,8" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
@@ -81,7 +81,7 @@
             <Setter Property="Background" Value="{DynamicResource SecondaryButtonBackgroundBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="20,8" />
+            <Setter Property="Padding" Value="16,8" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template" Value="{StaticResource FlatButtonTemplate}" />
         </Style>
@@ -96,244 +96,608 @@
             <Setter Property="Template" Value="{StaticResource FlatButtonTemplate}" />
         </Style>
 
+        <Style x:Key="LanguagePillButton" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Pill"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="4"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ModernTabControl" TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0"
+                                    Margin="20,10,20,8"
+                                    Padding="4"
+                                    CornerRadius="8"
+                                    Background="{DynamicResource TabStripBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                    BorderThickness="1">
+                                <TabPanel IsItemsHost="True" />
+                            </Border>
+                            <ContentPresenter Grid.Row="1" ContentSource="SelectedContent" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ModernTabItem" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="16,7" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabBorder" Property="Background" Value="{DynamicResource CardBackgroundBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="20,16">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="SAĞLAYICI" Style="{StaticResource CardHeader}" />
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="DeepSeek" GroupName="Provider" Margin="0,0,24,0"
-                                     Foreground="{DynamicResource TextPrimaryBrush}"
-                                     IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=DeepSeek}" />
-                        <RadioButton Content="OpenAI" GroupName="Provider" Margin="0,0,24,0"
-                                     Foreground="{DynamicResource TextPrimaryBrush}"
-                                     IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=OpenAI}" />
-                        <RadioButton Content="Claude" GroupName="Provider" Margin="0,0,24,0"
-                                     Foreground="{DynamicResource TextPrimaryBrush}"
-                                     IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=Anthropic}" />
-                        <RadioButton Content="Özel (OpenAI uyumlu)" GroupName="Provider"
-                                     Foreground="{DynamicResource TextPrimaryBrush}"
-                                     IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=Custom}" />
+        <Border Grid.Row="0"
+                Padding="20,12,20,4"
+                Background="{DynamicResource WindowBackgroundBrush}">
+            <DockPanel LastChildFill="False">
+                <TextBlock DockPanel.Dock="Left"
+                           VerticalAlignment="Center"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Text="{Binding WindowTitle}" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding UiLanguageLabel}"
+                               VerticalAlignment="Center"
+                               FontSize="11"
+                               Margin="0,0,8,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Border Background="{DynamicResource CardBackgroundBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="2">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="TR"
+                                         GroupName="UiLanguageGroup"
+                                         Style="{StaticResource LanguagePillButton}"
+                                         IsChecked="{Binding IsTurkishUi, Mode=TwoWay}" />
+                            <RadioButton Content="EN"
+                                         GroupName="UiLanguageGroup"
+                                         Style="{StaticResource LanguagePillButton}"
+                                         IsChecked="{Binding IsEnglishUi, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TabControl Grid.Row="1"
+                    Style="{StaticResource ModernTabControl}"
+                    SelectedIndex="{Binding SelectedTabIndex, Mode=TwoWay}">
+
+            <TabItem Header="{Binding TabConnectionHeader}" Style="{StaticResource ModernTabItem}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,4,20,12">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CardProviderHeader}" Style="{StaticResource CardHeader}" />
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Content="DeepSeek" GroupName="Provider" Margin="0,0,24,0"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=DeepSeek}" />
+                                    <RadioButton Content="OpenAI" GroupName="Provider" Margin="0,0,24,0"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=OpenAI}" />
+                                    <RadioButton Content="Claude" GroupName="Provider" Margin="0,0,24,0"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=Anthropic}" />
+                                    <RadioButton Content="{Binding ProviderCustomLabel}" GroupName="Provider"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 IsChecked="{Binding ProviderKind, Converter={StaticResource EnumToBool}, ConverterParameter=Custom}" />
+                                </StackPanel>
+                                <TextBlock Margin="0,8,0,0"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding ProviderHint}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CardApiKeyHeader}" Style="{StaticResource CardHeader}" />
+                                <TextBlock Margin="0,0,0,8"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Visibility="{Binding RequiresApiKey, Converter={StaticResource InverseBoolToVis}}"
+                                           Text="{Binding ApiKeyOptionalHint}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding LabelApiKey}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <Button DockPanel.Dock="Right"
+                                            Style="{StaticResource GhostButton}"
+                                            Margin="8,0,0,0"
+                                            Command="{Binding ToggleApiKeyVisibilityCommand}"
+                                            Content="{Binding ToggleApiKeyButtonText}" />
+                                    <Grid>
+                                        <PasswordBox x:Name="ApiKeyPasswordBox"
+                                                     Height="30"
+                                                     Padding="8,5"
+                                                     VerticalContentAlignment="Center"
+                                                     Background="{DynamicResource InputBackgroundBrush}"
+                                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                                     CaretBrush="{DynamicResource TextPrimaryBrush}"
+                                                     BorderBrush="{DynamicResource InputBorderBrush}"
+                                                     BorderThickness="1"
+                                                     PasswordChanged="OnApiKeyPasswordChanged"
+                                                     Visibility="{Binding IsApiKeyVisible, Converter={StaticResource InverseBoolToVis}}" />
+                                        <TextBox Style="{StaticResource Input}"
+                                                 Text="{Binding ApiKey, UpdateSourceTrigger=PropertyChanged}"
+                                                 Visibility="{Binding IsApiKeyVisible, Converter={StaticResource BoolToVis}}" />
+                                    </Grid>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [ApiKey]}"
+                                           Visibility="{Binding [ApiKey], Converter={StaticResource StringToVis}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CardConnectionHeader}" Style="{StaticResource CardHeader}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding LabelModel}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <ComboBox IsEditable="True"
+                                              ItemsSource="{Binding SuggestedModels}"
+                                              Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [Model]}"
+                                           Visibility="{Binding [Model], Converter={StaticResource StringToVis}}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding LabelBaseUrl}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <TextBox Style="{StaticResource Input}"
+                                             Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [Endpoint]}"
+                                           Visibility="{Binding [Endpoint], Converter={StaticResource StringToVis}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CardParametersHeader}" Style="{StaticResource CardHeader}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding LabelTemperature}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <TextBlock DockPanel.Dock="Right"
+                                               Width="40"
+                                               Margin="10,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Text="{Binding Temperature, StringFormat='{}{0:0.00}'}" />
+                                    <Slider Minimum="0" Maximum="2"
+                                            TickFrequency="0.05"
+                                            IsSnapToTickEnabled="True"
+                                            VerticalAlignment="Center"
+                                            Value="{Binding Temperature, Mode=TwoWay}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [Temperature]}"
+                                           Visibility="{Binding [Temperature], Converter={StaticResource StringToVis}}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding LabelMaxTokens}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <TextBox Style="{StaticResource Input}" Width="130" HorizontalAlignment="Left"
+                                             Text="{Binding MaxTokensText, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [MaxTokensText]}"
+                                           Visibility="{Binding [MaxTokensText], Converter={StaticResource StringToVis}}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding LabelTimeout}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <TextBox Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left"
+                                             Text="{Binding TimeoutSecondsText, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [TimeoutSecondsText]}"
+                                           Visibility="{Binding [TimeoutSecondsText], Converter={StaticResource StringToVis}}" />
+                                <CheckBox Margin="147,2,0,0"
+                                          Content="{Binding CheckDisableThinkingText}"
+                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                          Visibility="{Binding SupportsThinkingToggle, Converter={StaticResource BoolToVis}}"
+                                          IsChecked="{Binding DisableThinking}" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}"
+                                Background="{DynamicResource NoticeBackgroundBrush}"
+                                BorderBrush="{DynamicResource NoticeBackgroundBrush}">
+                            <TextBlock FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource NoticeForegroundBrush}"
+                                       Text="{Binding PrivacyNotice}" />
+                        </Border>
                     </StackPanel>
-                    <TextBlock Margin="0,8,0,0"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Text="Sağlayıcı değiştirildiğinde base URL ve model listesi o sağlayıcının varsayılanlarıyla güncellenir. Her sağlayıcının API anahtarı ayrı ve şifreli saklanır." />
-                </StackPanel>
-            </Border>
+                </ScrollViewer>
+            </TabItem>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="API ANAHTARI" Style="{StaticResource CardHeader}" />
-                    <TextBlock Margin="0,0,0,8"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Visibility="{Binding RequiresApiKey, Converter={StaticResource InverseBoolToVis}}"
-                               Text="Yerel sunucular (LM Studio, Ollama) genellikle anahtar istemez. Sunucunuz anahtar bekliyorsa yine de girebilirsiniz." />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="API Anahtarı" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <Button DockPanel.Dock="Right"
-                                Style="{StaticResource GhostButton}"
-                                Margin="8,0,0,0"
-                                Command="{Binding ToggleApiKeyVisibilityCommand}"
-                                Content="{Binding IsApiKeyVisible, Converter={StaticResource ApiKeyToggleText}}" />
-                        <Grid>
-                            <PasswordBox x:Name="ApiKeyPasswordBox"
-                                         Height="30"
-                                         Padding="8,5"
-                                         VerticalContentAlignment="Center"
-                                         Background="{DynamicResource InputBackgroundBrush}"
-                                         Foreground="{DynamicResource TextPrimaryBrush}"
-                                         BorderBrush="{DynamicResource InputBorderBrush}"
-                                         BorderThickness="1"
-                                         PasswordChanged="OnApiKeyPasswordChanged"
-                                         Visibility="{Binding IsApiKeyVisible, Converter={StaticResource InverseBoolToVis}}" />
-                            <TextBox Style="{StaticResource Input}"
-                                     Text="{Binding ApiKey, UpdateSourceTrigger=PropertyChanged}"
-                                     Visibility="{Binding IsApiKeyVisible, Converter={StaticResource BoolToVis}}" />
-                        </Grid>
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [ApiKey]}"
-                               Visibility="{Binding [ApiKey], Converter={StaticResource StringToVis}}" />
-                </StackPanel>
-            </Border>
+            <TabItem Header="{Binding TabLanguagePromptHeader}" Style="{StaticResource ModernTabItem}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,4,20,12">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0"
+                                               Text="{Binding CardLanguagesHeader}"
+                                               Style="{StaticResource CardHeader}"
+                                               Margin="0"
+                                               VerticalAlignment="Center" />
+                                    <Button Grid.Column="1"
+                                            HorizontalAlignment="Right"
+                                            Style="{StaticResource GhostButton}"
+                                            Content="{Binding ButtonSwapLanguagesText}"
+                                            Command="{Binding SwapLanguagesCommand}" />
+                                </Grid>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{Binding LabelSourceLanguage}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <ComboBox IsEditable="True"
+                                              ItemsSource="{Binding LanguageOptions}"
+                                              Text="{Binding SourceLanguageText, UpdateSourceTrigger=LostFocus}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{Binding LabelTargetLanguage}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <ComboBox IsEditable="True"
+                                              ItemsSource="{Binding LanguageOptions}"
+                                              Text="{Binding TargetLanguageText, UpdateSourceTrigger=LostFocus}" />
+                                </DockPanel>
+                                <TextBlock Margin="147,0,0,0"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding LanguagesHint}" />
+                            </StackPanel>
+                        </Border>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="BAĞLANTI AYARLARI" Style="{StaticResource CardHeader}" />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Model" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <ComboBox IsEditable="True"
-                                  Height="30"
-                                  Padding="8,5"
-                                  ItemsSource="{Binding SuggestedModels}"
-                                  Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [Model]}"
-                               Visibility="{Binding [Model], Converter={StaticResource StringToVis}}" />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Base URL" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <TextBox Style="{StaticResource Input}"
-                                 Text="{Binding Endpoint, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [Endpoint]}"
-                               Visibility="{Binding [Endpoint], Converter={StaticResource StringToVis}}" />
-                </StackPanel>
-            </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{Binding CardPromptHeader}" Style="{StaticResource CardHeader}" Margin="0" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                                    <Button DockPanel.Dock="Right"
+                                            HorizontalAlignment="Right"
+                                            Style="{StaticResource GhostButton}"
+                                            Content="{Binding ButtonResetPromptText}"
+                                            Command="{Binding ResetPromptCommand}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Text="{Binding LabelPromptPreset}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <ComboBox IsEditable="False"
+                                              ItemsSource="{Binding PromptPresets}"
+                                              SelectedItem="{Binding SelectedPromptPreset, Mode=TwoWay}" />
+                                </DockPanel>
+                                <TextBox Style="{StaticResource Input}"
+                                         Height="120"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         VerticalContentAlignment="Top"
+                                         VerticalScrollBarVisibility="Auto"
+                                         Text="{Binding PromptTemplate, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Margin="0,4,0,4"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource ErrorBrush}"
+                                           Text="{Binding [PromptTemplate]}"
+                                           Visibility="{Binding [PromptTemplate], Converter={StaticResource StringToVis}}" />
+                                <TextBlock Margin="0,4,0,0"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding PromptVariablesHint}" />
+                            </StackPanel>
+                        </Border>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="PARAMETRELER" Style="{StaticResource CardHeader}" />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Temperature" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <TextBlock DockPanel.Dock="Right"
-                                   Width="40"
-                                   Margin="10,0,0,0"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Text="{Binding Temperature, StringFormat='{}{0:0.00}'}" />
-                        <Slider Minimum="0" Maximum="2"
-                                TickFrequency="0.05"
-                                IsSnapToTickEnabled="True"
-                                VerticalAlignment="Center"
-                                Value="{Binding Temperature, Mode=TwoWay}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [Temperature]}"
-                               Visibility="{Binding [Temperature], Converter={StaticResource StringToVis}}" />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Max Tokens" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <TextBox Style="{StaticResource Input}" Width="130" HorizontalAlignment="Left"
-                                 Text="{Binding MaxTokensText, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [MaxTokensText]}"
-                               Visibility="{Binding [MaxTokensText], Converter={StaticResource StringToVis}}" />
-                    <DockPanel Margin="0,0,0,6">
-                        <TextBlock Text="Zaman Aşımı (sn)" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <TextBox Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left"
-                                 Text="{Binding TimeoutSecondsText, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [TimeoutSecondsText]}"
-                               Visibility="{Binding [TimeoutSecondsText], Converter={StaticResource StringToVis}}" />
-                    <CheckBox Margin="142,2,0,0"
-                              Content="Thinking modunu devre dışı bırak (çeviri için önerilir)"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              Visibility="{Binding SupportsThinkingToggle, Converter={StaticResource BoolToVis}}"
-                              IsChecked="{Binding DisableThinking}" />
-                </StackPanel>
-            </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CardProfileExamplesHeader}" Style="{StaticResource CardHeader}" />
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <DockPanel>
-                        <TextBlock Text="PROMPT ŞABLONU" Style="{StaticResource CardHeader}" DockPanel.Dock="Left" />
-                        <Button DockPanel.Dock="Right"
-                                HorizontalAlignment="Right"
-                                Style="{StaticResource GhostButton}"
-                                Content="Varsayılana sıfırla"
-                                Command="{Binding ResetPromptCommand}" />
-                    </DockPanel>
-                    <TextBox Style="{StaticResource Input}"
-                             Height="90"
-                             TextWrapping="Wrap"
-                             AcceptsReturn="True"
-                             VerticalContentAlignment="Top"
-                             VerticalScrollBarVisibility="Auto"
-                             Text="{Binding PromptTemplate, UpdateSourceTrigger=PropertyChanged}" />
-                    <TextBlock Margin="0,4,0,4"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource ErrorBrush}"
-                               Text="{Binding [PromptTemplate]}"
-                               Visibility="{Binding [PromptTemplate], Converter={StaticResource StringToVis}}" />
-                    <TextBlock Margin="0,4,0,0"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Text="Değişkenler: {}{sourceLang} kaynak dil, {targetLang} hedef dil, {text} çevrilecek metin, {context} komşu segmentler (Bağlam segment sayısı 0 ise boş), {glossary} kaynak metinde geçen terimler." />
-                </StackPanel>
-            </Border>
+                                <Border Background="{DynamicResource InputBackgroundBrush}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="10,8"
+                                        Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Text="{Binding LabelStaticExampleSource}" />
+                                        <TextBlock Margin="0,2,0,8"
+                                                   FontWeight="SemiBold"
+                                                   TextWrapping="Wrap"
+                                                   Text="{Binding StaticExampleSource}" />
+                                        <ItemsControl ItemsSource="{Binding StaticProfileExamples}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AccentBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,0,8,0"
+                                                                   Text="{Binding ProfileName}" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   Text="{Binding Translation}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
 
-            <Border Style="{StaticResource Card}">
-                <StackPanel>
-                    <TextBlock Text="KALİTE" Style="{StaticResource CardHeader}" />
-                    <TextBlock Margin="0,0,0,6"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               Text="Terim listesi (her satır kaynak=hedef)" />
-                    <TextBox Style="{StaticResource Input}"
-                             Height="80"
-                             TextWrapping="NoWrap"
-                             AcceptsReturn="True"
-                             VerticalContentAlignment="Top"
-                             VerticalScrollBarVisibility="Auto"
-                             FontFamily="Consolas"
-                             Text="{Binding GlossaryText, UpdateSourceTrigger=PropertyChanged}" />
-                    <DockPanel Margin="0,12,0,6">
-                        <TextBlock Text="Bağlam segmenti" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <TextBox Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left"
-                                 Text="{Binding ContextSegmentCountText, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [ContextSegmentCountText]}"
-                               Visibility="{Binding [ContextSegmentCountText], Converter={StaticResource StringToVis}}" />
-                    <TextBlock Margin="142,0,0,8"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Text="Önceki ve sonraki kaç segmentin bağlam olarak gönderileceği. Yalnızca toplu çeviri (Pre-translate, Batch Translate) sırasında kullanılabilir; editörde tek segment çevirirken Studio komşu segmentleri sağlamaz." />
-                    <CheckBox Margin="0,4,0,6"
-                              Content="Bellek içi önbelleği kullan (aynı segment, dil çifti, model ve prompt için)"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              IsChecked="{Binding EnableCache}" />
-                    <CheckBox Margin="0,4,0,6"
-                              Content="Batch modu: birden çok segmenti tek istekte gönder (yalnızca tag içermeyen segmentlerde)"
-                              Foreground="{DynamicResource TextPrimaryBrush}"
-                              IsChecked="{Binding EnableBatch}" />
-                    <DockPanel Margin="0,0,0,6" IsEnabled="{Binding EnableBatch}">
-                        <TextBlock Text="Batch boyutu" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
-                        <TextBox Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left"
-                                 Text="{Binding BatchSizeText, UpdateSourceTrigger=PropertyChanged}" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource ErrorText}"
-                               Text="{Binding [BatchSizeText]}"
-                               Visibility="{Binding [BatchSizeText], Converter={StaticResource StringToVis}}" />
-                    <TextBlock Margin="142,0,0,0"
-                               FontSize="11"
-                               TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               Text="Batch daha az istek ve daha düşük maliyet sağlar; karşılığında model satırları kaydırabilir veya birleştirebilir. Sayı uyuşmazsa tüm batch reddedilir." />
-                </StackPanel>
-            </Border>
+                                <TextBlock Margin="0,0,0,4"
+                                           FontSize="12"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Text="{Binding LabelLiveTestInput}" />
+                                <TextBox Style="{StaticResource Input}"
+                                         Height="46"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="False"
+                                         VerticalContentAlignment="Top"
+                                         Text="{Binding ProfileTestInput, UpdateSourceTrigger=PropertyChanged}" />
 
-            <Border Style="{StaticResource Card}"
-                    Background="{DynamicResource NoticeBackgroundBrush}"
-                    BorderBrush="{DynamicResource NoticeBackgroundBrush}">
-                <TextBlock FontSize="12"
-                           TextWrapping="Wrap"
-                           Foreground="{DynamicResource NoticeForegroundBrush}"
-                           Text="{Binding PrivacyNotice}" />
-            </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button Content="{Binding ButtonTestActiveProfileText}"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Padding="14,6"
+                                            FontSize="12"
+                                            Margin="0,0,8,0"
+                                            Command="{Binding TestActiveProfileCommand}"
+                                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                    <Button Content="{Binding ButtonCompareFourProfilesText}"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Padding="14,6"
+                                            FontSize="12"
+                                            Command="{Binding CompareFourProfilesCommand}"
+                                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                                    <TextBlock Margin="12,0,0,0"
+                                               VerticalAlignment="Center"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Text="{Binding ProfileTestStatusMessage}"
+                                               Visibility="{Binding ProfileTestStatusMessage, Converter={StaticResource StringToVis}}" />
+                                </StackPanel>
 
-            <DockPanel Margin="0,0,0,16">
-                <Button DockPanel.Dock="Left"
-                        Content="Bağlantıyı Test Et"
-                        Style="{StaticResource SecondaryButton}"
-                        Command="{Binding TestConnectionCommand}"
-                        IsEnabled="{Binding IsTesting, Converter={StaticResource InverseBool}}" />
-                <Border Margin="12,0,0,0"
+                                <Border Margin="0,8,0,0"
+                                        CornerRadius="6"
+                                        Padding="10,7"
+                                        Background="{DynamicResource FailureBackgroundBrush}"
+                                        Visibility="{Binding ProfileTestErrorMessage, Converter={StaticResource StringToVis}}">
+                                    <TextBlock FontSize="12"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource FailureForegroundBrush}"
+                                               Text="{Binding ProfileTestErrorMessage}" />
+                                </Border>
+
+                                <Border Margin="0,8,0,0"
+                                        CornerRadius="6"
+                                        Padding="10,8"
+                                        Background="{DynamicResource SuccessBackgroundBrush}"
+                                        Visibility="{Binding ActiveProfileTestResult, Converter={StaticResource StringToVis}}">
+                                    <StackPanel>
+                                        <TextBlock FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SuccessForegroundBrush}"
+                                                   Text="{Binding ActiveProfileTestHeader}" />
+                                        <TextBlock Margin="0,3,0,0"
+                                                   FontSize="12"
+                                                   TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource SuccessForegroundBrush}"
+                                                   Text="{Binding ActiveProfileTestResult}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Margin="0,8,0,0"
+                                        CornerRadius="6"
+                                        Padding="10,8"
+                                        Background="{DynamicResource InputBackgroundBrush}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="1"
+                                        Visibility="{Binding ProfileComparisonHeader, Converter={StaticResource StringToVis}}">
+                                    <StackPanel>
+                                        <TextBlock Margin="0,0,0,6"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Text="{Binding ProfileComparisonHeader}" />
+                                        <ItemsControl ItemsSource="{Binding ProfileComparisonResults}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,5">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="150" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Grid.Column="0"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AccentBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,0,8,0"
+                                                                   Text="{Binding ProfileName}" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   Text="{Binding OutputText}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="{Binding TabQualityHeader}" Style="{StaticResource ModernTabItem}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="20,4,20,12">
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding CardQualityHeader}" Style="{StaticResource CardHeader}" />
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               Text="{Binding LabelGlossary}"
+                                               DockPanel.Dock="Left" />
+                                    <Button DockPanel.Dock="Right"
+                                            Style="{StaticResource SecondaryButton}"
+                                            Padding="12,5"
+                                            FontSize="12"
+                                            Content="{Binding ButtonImportGlossaryText}"
+                                            Click="OnImportGlossaryClick" />
+                                </DockPanel>
+                                <TextBox Style="{StaticResource Input}"
+                                         Height="110"
+                                         TextWrapping="NoWrap"
+                                         AcceptsReturn="True"
+                                         VerticalContentAlignment="Top"
+                                         VerticalScrollBarVisibility="Auto"
+                                         FontFamily="Consolas"
+                                         Text="{Binding GlossaryText, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Margin="0,4,0,4"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding GlossaryImportMessage}"
+                                           Visibility="{Binding GlossaryImportMessage, Converter={StaticResource StringToVis}}" />
+                                <DockPanel Margin="0,12,0,6">
+                                    <TextBlock Text="{Binding LabelContextSegments}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <TextBox Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left"
+                                             Text="{Binding ContextSegmentCountText, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [ContextSegmentCountText]}"
+                                           Visibility="{Binding [ContextSegmentCountText], Converter={StaticResource StringToVis}}" />
+                                <TextBlock Margin="147,0,0,8"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding ContextSegmentsHint}" />
+                                <CheckBox Margin="0,4,0,6"
+                                          Content="{Binding CheckEnableCacheText}"
+                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                          IsChecked="{Binding EnableCache}" />
+                                <CheckBox Margin="0,4,0,6"
+                                          Content="{Binding CheckEnableBatchText}"
+                                          Foreground="{DynamicResource TextPrimaryBrush}"
+                                          IsChecked="{Binding EnableBatch}" />
+                                <DockPanel Margin="0,0,0,6" IsEnabled="{Binding EnableBatch}">
+                                    <TextBlock Text="{Binding LabelBatchSize}" Style="{StaticResource FieldLabel}" DockPanel.Dock="Left" />
+                                    <TextBox Style="{StaticResource Input}" Width="90" HorizontalAlignment="Left"
+                                             Text="{Binding BatchSizeText, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource ErrorText}"
+                                           Text="{Binding [BatchSizeText]}"
+                                           Visibility="{Binding [BatchSizeText], Converter={StaticResource StringToVis}}" />
+                                <TextBlock Margin="147,0,0,0"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding BatchHint}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <Border Grid.Row="2"
+                Padding="20,12,20,14"
+                Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
+                BorderThickness="0,1,0,0">
+            <StackPanel>
+                <Border Margin="0,0,0,8"
+                        CornerRadius="6"
+                        Padding="12,7"
+                        Background="{DynamicResource FailureBackgroundBrush}"
+                        Visibility="{Binding ValidationSummary, Converter={StaticResource StringToVis}}">
+                    <TextBlock TextWrapping="Wrap"
+                               FontSize="12"
+                               Foreground="{DynamicResource FailureForegroundBrush}"
+                               Text="{Binding ValidationSummary}" />
+                </Border>
+
+                <Border Margin="0,0,0,10"
                         CornerRadius="6"
                         Padding="12,8"
-                        VerticalAlignment="Center"
                         Visibility="{Binding TestResultMessage, Converter={StaticResource StringToVis}}">
                     <Border.Style>
                         <Style TargetType="Border">
@@ -345,7 +709,7 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <TextBlock TextWrapping="Wrap" Text="{Binding TestResultMessage}">
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Text="{Binding TestResultMessage}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
                                 <Setter Property="Foreground" Value="{DynamicResource FailureForegroundBrush}" />
@@ -358,17 +722,23 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </Border>
-            </DockPanel>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
-                <Button Content="İptal" Margin="0,0,8,0"
-                        Style="{StaticResource SecondaryButton}"
-                        Command="{Binding CancelCommand}" />
-                <Button Content="Kaydet"
-                        Style="{StaticResource PrimaryButton}"
-                        Command="{Binding SaveCommand}" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Left"
+                            Content="{Binding ButtonTestConnectionText}"
+                            Style="{StaticResource SecondaryButton}"
+                            Command="{Binding TestConnectionCommand}"
+                            IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="{Binding ButtonCancelText}" Margin="0,0,8,0"
+                                Style="{StaticResource SecondaryButton}"
+                                Command="{Binding CancelCommand}" />
+                        <Button Content="{Binding ButtonSaveText}"
+                                Style="{StaticResource PrimaryButton}"
+                                Command="{Binding SaveCommand}" />
+                    </StackPanel>
+                </DockPanel>
             </StackPanel>
-
-        </StackPanel>
-    </ScrollViewer>
+        </Border>
+    </Grid>
 </UserControl>

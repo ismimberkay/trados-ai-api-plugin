@@ -6,6 +6,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 using Sdl.LanguagePlatform.TranslationMemoryApi;
+using TradosLlmProvider.Quality;
+using TradosLlmProvider.UI;
 
 namespace TradosLlmProvider.Configuration
 {
@@ -17,6 +19,8 @@ namespace TradosLlmProvider.Configuration
         public const string DefaultModel = "deepseek-flash";
         public const int DefaultTimeoutSeconds = 60;
         public const int DefaultMaxTokens = 8192;
+        public const string DefaultUiLanguage = "tr";
+        public const string EnglishUiLanguage = "en";
         public const string DefaultPromptTemplate = "You are a professional translator. Translate the user's text from {sourceLang} into {targetLang}. Return only the translated text without explanations, quotes, markdown, or extra formatting. Context: {context}. Glossary: {glossary}. Text: {text}";
 
         public LlmProviderKind Provider { get; set; } = LlmProviderKind.DeepSeek;
@@ -32,6 +36,81 @@ namespace TradosLlmProvider.Configuration
         public bool EnableBatch { get; set; }
         public int BatchSize { get; set; } = 5;
         public int ContextSegmentCount { get; set; }
+        public string UiLanguage { get; set; } = DefaultUiLanguage;
+        public string SourceLanguageOverride { get; set; } = string.Empty;
+        public string TargetLanguageOverride { get; set; } = string.Empty;
+
+        public static string NormalizeUiLanguage(string value)
+        {
+            return UiLocalization.NormalizeLanguage(value);
+        }
+
+        public static string NormalizeLanguageOverride(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value) || UiLocalization.IsAutoLanguageLabel(value))
+            {
+                return string.Empty;
+            }
+
+            return value.Trim();
+        }
+
+        public string ResolveSourceLanguage(string tradosSourceLanguage)
+        {
+            var normalized = NormalizeLanguageOverride(SourceLanguageOverride);
+            return normalized.Length > 0 ? normalized : (tradosSourceLanguage ?? string.Empty);
+        }
+
+        public string ResolveTargetLanguage(string tradosTargetLanguage)
+        {
+            var normalized = NormalizeLanguageOverride(TargetLanguageOverride);
+            return normalized.Length > 0 ? normalized : (tradosTargetLanguage ?? string.Empty);
+        }
+
+        public string BuildDisplayName()
+        {
+            var lang = NormalizeUiLanguage(UiLanguage);
+            var providerName = LlmProviderDefaults.For(Provider).DisplayName;
+            var presetLabel = ResolvePromptPresetLabel(lang);
+            var sourceCode = LanguageCatalog.FormatShortCode(NormalizeLanguageOverride(SourceLanguageOverride));
+            var targetCode = LanguageCatalog.FormatShortCode(NormalizeLanguageOverride(TargetLanguageOverride));
+
+            string languagePart = null;
+            if (sourceCode.Length > 0 && targetCode.Length > 0)
+            {
+                languagePart = sourceCode + " -> " + targetCode;
+            }
+            else if (targetCode.Length > 0)
+            {
+                languagePart = "-> " + targetCode;
+            }
+            else if (sourceCode.Length > 0)
+            {
+                languagePart = sourceCode + " ->";
+            }
+
+            var detail = providerName + " - " + presetLabel;
+            if (!string.IsNullOrEmpty(languagePart))
+            {
+                detail += ", " + languagePart;
+            }
+
+            return "Trados LLM Provider (" + detail + ")";
+        }
+
+        private string ResolvePromptPresetLabel(string normalizedUiLanguage)
+        {
+            var currentPrompt = (PromptTemplate ?? string.Empty).Trim();
+            foreach (var preset in PromptPresetCatalog.All)
+            {
+                if (string.Equals(preset.Template.Trim(), currentPrompt, StringComparison.Ordinal))
+                {
+                    return UiLocalization.Get(normalizedUiLanguage, preset.NameKey);
+                }
+            }
+
+            return UiLocalization.Get(normalizedUiLanguage, "PresetCustom");
+        }
 
         public Uri ToUri()
         {
@@ -78,7 +157,10 @@ namespace TradosLlmProvider.Configuration
                 ["enableCache"] = EnableCache,
                 ["enableBatch"] = EnableBatch,
                 ["batchSize"] = BatchSize > 1 ? BatchSize : 5,
-                ["contextSegmentCount"] = ContextSegmentCount >= 0 ? ContextSegmentCount : 0
+                ["contextSegmentCount"] = ContextSegmentCount >= 0 ? ContextSegmentCount : 0,
+                ["uiLanguage"] = NormalizeUiLanguage(UiLanguage),
+                ["sourceLanguageOverride"] = NormalizeLanguageOverride(SourceLanguageOverride),
+                ["targetLanguageOverride"] = NormalizeLanguageOverride(TargetLanguageOverride)
             });
         }
 
@@ -170,6 +252,21 @@ namespace TradosLlmProvider.Configuration
                 {
                     settings.ContextSegmentCount = contextCountValue;
                 }
+
+                if (dict.TryGetValue("uiLanguage", out var uiLanguage) && uiLanguage is string uiLanguageValue)
+                {
+                    settings.UiLanguage = NormalizeUiLanguage(uiLanguageValue);
+                }
+
+                if (dict.TryGetValue("sourceLanguageOverride", out var sourceOverride) && sourceOverride is string sourceOverrideValue)
+                {
+                    settings.SourceLanguageOverride = NormalizeLanguageOverride(sourceOverrideValue);
+                }
+
+                if (dict.TryGetValue("targetLanguageOverride", out var targetOverride) && targetOverride is string targetOverrideValue)
+                {
+                    settings.TargetLanguageOverride = NormalizeLanguageOverride(targetOverrideValue);
+                }
             }
             catch
             {
@@ -184,17 +281,23 @@ namespace TradosLlmProvider.Configuration
     {
         public static IReadOnlyDictionary<string, string> Validate(ProviderSettings settings, string apiKey)
         {
+            return Validate(settings, apiKey, settings != null ? settings.UiLanguage : ProviderSettings.DefaultUiLanguage);
+        }
+
+        public static IReadOnlyDictionary<string, string> Validate(ProviderSettings settings, string apiKey, string uiLanguage)
+        {
             var errors = new Dictionary<string, string>();
             var current = settings ?? new ProviderSettings();
+            var lang = ProviderSettings.NormalizeUiLanguage(uiLanguage);
 
             if (current.Provider != LlmProviderKind.Custom && string.IsNullOrWhiteSpace(apiKey))
             {
-                errors["ApiKey"] = "API anahtarı boş bırakılamaz.";
+                errors["ApiKey"] = UiLocalization.Get(lang, "ErrorApiKeyRequired");
             }
 
             if (!Uri.TryCreate(current.Endpoint, UriKind.Absolute, out var endpointUri))
             {
-                errors["Endpoint"] = "Geçerli bir URL girin.";
+                errors["Endpoint"] = UiLocalization.Get(lang, "ErrorEndpointInvalid");
             }
             else
             {
@@ -203,44 +306,44 @@ namespace TradosLlmProvider.Configuration
                 if (!isHttps && !(current.Provider == LlmProviderKind.Custom && isHttp))
                 {
                     errors["Endpoint"] = current.Provider == LlmProviderKind.Custom
-                        ? "Özel endpoint HTTP veya HTTPS kullanmalıdır."
-                        : "Barındırılan sağlayıcı URL'si HTTPS kullanmalıdır.";
+                        ? UiLocalization.Get(lang, "ErrorEndpointCustomScheme")
+                        : UiLocalization.Get(lang, "ErrorEndpointHttpsRequired");
                 }
             }
 
             if (string.IsNullOrWhiteSpace(current.Model))
             {
-                errors["Model"] = "Model adı boş bırakılamaz.";
+                errors["Model"] = UiLocalization.Get(lang, "ErrorModelRequired");
             }
 
             if (current.TimeoutSeconds < 5 || current.TimeoutSeconds > 600)
             {
-                errors["TimeoutSeconds"] = "Zaman aşımı 5 ile 600 saniye arasında olmalıdır.";
+                errors["TimeoutSeconds"] = UiLocalization.Get(lang, "ErrorTimeoutRange");
             }
 
             if (current.Temperature < 0 || current.Temperature > 2)
             {
-                errors["Temperature"] = "Temperature 0 ile 2 arasında olmalıdır.";
+                errors["Temperature"] = UiLocalization.Get(lang, "ErrorTemperatureRange");
             }
 
             if (current.MaxTokens < 1 || current.MaxTokens > 393216)
             {
-                errors["MaxTokens"] = "Max Tokens 1 ile 393216 arasında olmalıdır.";
+                errors["MaxTokens"] = UiLocalization.Get(lang, "ErrorMaxTokensRange");
             }
 
             if (string.IsNullOrWhiteSpace(current.PromptTemplate) || !current.PromptTemplate.Contains("{text}"))
             {
-                errors["PromptTemplate"] = "Prompt şablonu {text} değişkenini içermelidir.";
+                errors["PromptTemplate"] = UiLocalization.Get(lang, "ErrorPromptMissingText");
             }
 
             if (current.BatchSize < 2 || current.BatchSize > 50)
             {
-                errors["BatchSize"] = "Batch boyutu 2 ile 50 arasında olmalıdır.";
+                errors["BatchSize"] = UiLocalization.Get(lang, "ErrorBatchSizeRange");
             }
 
             if (current.ContextSegmentCount < 0 || current.ContextSegmentCount > 10)
             {
-                errors["ContextSegmentCount"] = "Bağlam segment sayısı 0 ile 10 arasında olmalıdır.";
+                errors["ContextSegmentCount"] = UiLocalization.Get(lang, "ErrorContextCountRange");
             }
 
             return errors;

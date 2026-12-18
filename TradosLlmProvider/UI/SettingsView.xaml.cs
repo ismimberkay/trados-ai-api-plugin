@@ -49,6 +49,26 @@ namespace TradosLlmProvider.UI
             _viewModel.ApiKey = ApiKeyPasswordBox.Password;
         }
 
+        private void OnImportGlossaryClick(object sender, RoutedEventArgs e)
+        {
+            if (_viewModel == null)
+            {
+                return;
+            }
+
+            var dialog = new OpenFileDialog
+            {
+                Filter = _viewModel.GlossaryFileFilter,
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                _viewModel.ImportGlossaryFromFile(dialog.FileName);
+            }
+        }
+
         private void OnViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(SettingsViewModel.ApiKey))

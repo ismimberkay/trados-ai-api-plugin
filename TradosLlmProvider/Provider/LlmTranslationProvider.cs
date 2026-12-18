@@ -16,6 +16,7 @@ namespace TradosLlmProvider.Provider
         {
             _settings = settings ?? new ProviderSettings();
             _apiKey = apiKey ?? string.Empty;
+            PluginRuntimeState.ActiveUiLanguage = _settings.UiLanguage;
             RefreshStatusInfo();
         }
 
@@ -29,7 +30,7 @@ namespace TradosLlmProvider.Provider
 
         public Uri Uri => _settings.ToUri();
 
-        public string Name => "Trados LLM Provider (" + LlmProviderDefaults.For(_settings.Provider).DisplayName + ")";
+        public string Name => _settings.BuildDisplayName();
 
         public bool SupportsTaggedInput => true;
 
@@ -71,6 +72,7 @@ namespace TradosLlmProvider.Provider
         {
             _settings = settings ?? new ProviderSettings();
             _apiKey = apiKey ?? string.Empty;
+            PluginRuntimeState.ActiveUiLanguage = _settings.UiLanguage;
             RefreshStatusInfo();
         }
 
@@ -112,6 +114,7 @@ namespace TradosLlmProvider.Provider
         public void LoadState(string translationProviderState)
         {
             _settings = ProviderSettings.DeserializeState(translationProviderState);
+            PluginRuntimeState.ActiveUiLanguage = _settings.UiLanguage;
             RefreshStatusInfo();
         }
     }
