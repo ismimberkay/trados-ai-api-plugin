@@ -2,30 +2,55 @@
 
 An LLM-based Translation Provider plugin for RWS Trados Studio 2024 (v18) and later. Supports segment translation via DeepSeek, OpenAI, Anthropic (Claude), and custom OpenAI-compatible local endpoints (LM Studio, Ollama).
 
+> **Direct Download (`.sdlplugin`):** [**Download Latest Release (v1.1.0)**](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+>
+> Close Trados Studio 18, download `TradosLlmProvider.sdlplugin`, and double-click it to install (click **Yes** if Studio shows the *"Unsigned Trados Studio Plug-in Found"* prompt).
+
 - **Target:** Trados Studio 18.0+ (tested on `18.1.4.6694`)
 - **Framework:** .NET Framework 4.8 (classic non-SDK C# project)
-- **Package:** Single `TradosLlmProvider.sdlplugin` — [Download latest release (v1.1.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+- **Package:** Single `TradosLlmProvider.sdlplugin`
 - **Status:** 106 unit tests passing; installed and verified in Trados Studio 2024
 
 ## Table of Contents
 
-1. [Features](#features)
-2. [Requirements](#requirements)
-3. [Quick Start](#quick-start)
-4. [Build & Packaging](#build--packaging)
-5. [Installation & Removal](#installation--removal)
-6. [Usage in Trados Studio](#usage-in-trados-studio)
-7. [Providers & Defaults](#providers--defaults)
-8. [Settings](#settings)
-9. [Architecture](#architecture)
-10. [Project Structure](#project-structure)
-11. [Tests](#tests)
-12. [Troubleshooting](#troubleshooting)
-13. [Diagnostic Scripts](#diagnostic-scripts)
-14. [Security & Privacy](#security--privacy)
-15. [Known Limitations](#known-limitations)
-16. [Versioning & Release](#versioning--release)
-17. [License](#license)
+1. [Screenshots & Speed](#screenshots--speed)
+2. [Features](#features)
+3. [Requirements](#requirements)
+4. [Quick Start](#quick-start)
+5. [Build & Packaging](#build--packaging)
+6. [Installation & Removal](#installation--removal)
+7. [Usage in Trados Studio](#usage-in-trados-studio)
+8. [Providers & Defaults](#providers--defaults)
+9. [Settings](#settings)
+10. [Architecture](#architecture)
+11. [Project Structure](#project-structure)
+12. [Tests](#tests)
+13. [Troubleshooting](#troubleshooting)
+14. [Diagnostic Scripts](#diagnostic-scripts)
+15. [Security & Privacy](#security--privacy)
+16. [Known Limitations](#known-limitations)
+17. [Versioning & Release](#versioning--release)
+18. [License](#license)
+
+## Screenshots & Speed
+
+Once a segment is clicked or activated, the plugin translates as quickly as the selected AI provider responds (actual latency depends on current API traffic/load and the chosen model). In our test environment, **DeepSeek Flash 1214** (`deepseek-flash`) consistently returned segment translations in **under 1 second**.
+
+### Live Translation in Trados Studio Editor
+![Live translation example in Trados Studio Editor](Samples/ceviri%20ornegi.jpeg)
+
+### Editor Home Ribbon (`LLM: ON` / `LLM: OFF` & `Re-translate`)
+| LLM: ON | LLM: OFF |
+| --- | --- |
+| ![Editor Home Ribbon LLM ON](Samples/home%20buton%20llm%20on.jpeg) | ![Editor Home Ribbon LLM OFF](Samples/home%20buton%20kapali.jpeg) |
+
+### Settings UI (3-Tab Layout & Profile Comparison)
+![Settings Connection Tab](Samples/settings%20default%20page.jpeg)
+
+![Language and Prompt Profiles](Samples/setting%20profiles.jpeg)
+
+### Distinguishable Provider Profiles in Project Settings
+![Translation Providers in Project Settings](Samples/translation%20plugins%20settings.jpeg)
 
 ## Features
 
