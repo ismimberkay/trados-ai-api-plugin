@@ -1,13 +1,20 @@
 # Trados LLM Provider
 
-An LLM-based Translation Provider plugin for RWS Trados Studio 2024 (v18) and later. Supports segment translation via DeepSeek, OpenAI, Anthropic (Claude), and custom OpenAI-compatible local endpoints (LM Studio, Ollama).
+An LLM-based Translation Provider plugin for RWS Trados Studio (`18.0+`). Supports segment translation via DeepSeek, OpenAI, Anthropic (Claude), and custom OpenAI-compatible local endpoints (LM Studio, Ollama).
 
 > **Direct Download (`.sdlplugin`):** [**Download Latest Release (v1.1.0)**](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 >
-> Close Trados Studio 18, download `TradosLlmProvider.sdlplugin`, and double-click it to install (click **Yes** if Studio shows the *"Unsigned Trados Studio Plug-in Found"* prompt).
+> **Easy 1-Click Install for Beginners (Windows Command Prompt / CMD):**
+> Close Trados Studio, open **Command Prompt (`cmd`)**, paste the command below, and press Enter (no extra packages or Visual Studio required—it downloads the latest `.sdlplugin`, clears any old cache, and installs it automatically):
+>
+> ```cmd
+> mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & curl -L -o "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin" "https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest/download/TradosLlmProvider.sdlplugin"
+> ```
+>
+> Then open Trados Studio and click **Yes** if it shows the *"Unsigned Trados Studio Plug-in Found"* prompt.
 
-- **Target:** Trados Studio 18.0+ (tested on `18.1.4.6694`)
-- **Framework:** .NET Framework 4.8 (classic non-SDK C# project)
+- **Compatibility:** Tested on Trados Studio 2024 (`18.1.4.6694`), but not limited to 2024—the manifest targets `18.0+` with no upper version cap so it should work on other compatible versions as well. If you run into an issue on another Studio version, please [open an issue](https://github.com/ismimberkay/trados-ai-api-plugin/issues) with your version number and it will be fixed promptly.
+- **Framework:** .NET Framework 4.8 (classic non-SDK C# project, zero external runtime dependencies)
 - **Package:** Single `TradosLlmProvider.sdlplugin`
 - **Status:** 106 unit tests passing; installed and verified in Trados Studio 2024
 
