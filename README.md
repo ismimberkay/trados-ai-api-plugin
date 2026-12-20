@@ -321,18 +321,18 @@ BuildPlugin.ps1            Build, test, package, install, uninstall
 * **Plugin appears in Plug-ins list but not in Translation Providers:** Usually caused by an unsigned assembly or mismatched `PublicKeyToken` in `plugin.xml`. `BuildPlugin.ps1` enforces strong-name signing with `TradosLlmProvider.snk` and rewrites the token automatically.
 * **`MSB4019: Microsoft.WinFX.targets was not found`:** Use Visual Studio `msbuild` instead of `dotnet build`.
 * **PowerShell script execution disabled:** Run with `-ExecutionPolicy Bypass` as shown in Quick Build & Install.
-* **Studio logs:** Check `%APPDATA%\Trados\Trados Studio\18\` / `%LOCALAPPDATA%\Trados\Trados Studio\18\` (and `%APPDATA%\Trados\Trados Studio\Studio18\logs\`) for `TradosLlmProvider` or `PluginFrameworkException`, or run `.\DiagnosePlugin.ps1`.
+* **Studio logs:** Check `%APPDATA%\Trados\Trados Studio\18\` / `%LOCALAPPDATA%\Trados\Trados Studio\18\` (and `%APPDATA%\Trados\Trados Studio\Studio18\logs\`) for `TradosLlmProvider` or `PluginFrameworkException`, or run `.\tools\DiagnosePlugin.ps1`.
 
 <details>
 <summary><strong>Diagnostic Scripts (run with Studio closed; evidence collection writes to a timestamped _diag folder)</strong></summary>
 
 | Script | Purpose |
 | :--- | :--- |
-| `DiagnosePlugin.ps1` | Checks package/unpacked folders, contents, assembly identity, and log matches |
-| `CompareExtensions.ps1` | Compares `plugin.xml` side by side with installed reference plugins |
-| `ProbePluginLoad.ps1` | Inspects DLL assembly references and exported types |
-| `ProbeTypeResolution.ps1` | Simulates Studio type resolution |
-| `CollectPluginEvidence.ps1` | Exports diagnostic bundle to `_diag/` in the repository root (ignored by git) |
+| `tools/DiagnosePlugin.ps1` | Checks package/unpacked folders, contents, assembly identity, and log matches |
+| `tools/CompareExtensions.ps1` | Compares `plugin.xml` side by side with installed reference plugins |
+| `tools/ProbePluginLoad.ps1` | Inspects DLL assembly references and exported types |
+| `tools/ProbeTypeResolution.ps1` | Simulates Studio type resolution |
+| `tools/CollectPluginEvidence.ps1` | Exports diagnostic bundle to `_diag/` in the repository root (ignored by git) |
 
 </details>
 

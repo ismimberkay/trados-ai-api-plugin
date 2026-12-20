@@ -1130,8 +1130,8 @@ namespace TradosLlmProvider.Tests
         public void PowerShellScripts_CompareExtensionsAndCollectPluginEvidence_RunCleanlyInIsolatedEnv()
         {
             var repoRoot = FindRepoRoot();
-            var compareScript = Path.Combine(repoRoot, "CompareExtensions.ps1");
-            var collectScript = Path.Combine(repoRoot, "CollectPluginEvidence.ps1");
+            var compareScript = Path.Combine(repoRoot, "tools", "CompareExtensions.ps1");
+            var collectScript = Path.Combine(repoRoot, "tools", "CollectPluginEvidence.ps1");
             Assert.True(File.Exists(compareScript), "CompareExtensions.ps1 not found at " + compareScript);
             Assert.True(File.Exists(collectScript), "CollectPluginEvidence.ps1 not found at " + collectScript);
 

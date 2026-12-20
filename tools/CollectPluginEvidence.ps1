@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 
-$out = Join-Path $PSScriptRoot ("_diag\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+$repoRoot = if ((Split-Path -Leaf $PSScriptRoot) -eq "tools") { Split-Path -Parent $PSScriptRoot } else { $PSScriptRoot }
+$out = Join-Path $repoRoot ("_diag\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Path $out | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 

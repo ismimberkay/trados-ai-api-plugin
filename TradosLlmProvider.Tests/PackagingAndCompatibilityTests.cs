@@ -154,8 +154,8 @@ namespace TradosLlmProvider.Tests
         [Fact]
         public void DiagnosticScriptsFailClearlyWhenRequiredArtifactsAreMissing()
         {
-            var probe = File.ReadAllText(ProjectFile("ProbeTypeResolution.ps1"));
-            var collector = File.ReadAllText(ProjectFile("CollectPluginEvidence.ps1"));
+            var probe = File.ReadAllText(ProjectFile("tools", "ProbeTypeResolution.ps1"));
+            var collector = File.ReadAllText(ProjectFile("tools", "CollectPluginEvidence.ps1"));
 
             Assert.Contains("exit 1", probe);
             Assert.DoesNotContain("if (Test-Path -LiteralPath $out)", collector);
@@ -277,7 +277,7 @@ namespace TradosLlmProvider.Tests
             WithIsolatedScriptEnvironment(env =>
             {
                 var isolatedScript = Path.Combine(env.TempRoot, "ProbeTypeResolution.ps1");
-                File.Copy(ProjectFile("ProbeTypeResolution.ps1"), isolatedScript, overwrite: true);
+                File.Copy(ProjectFile("tools", "ProbeTypeResolution.ps1"), isolatedScript, overwrite: true);
 
                 var result = RunPowerShellScript(isolatedScript, string.Empty, env);
 
@@ -320,7 +320,7 @@ namespace TradosLlmProvider.Tests
             WithIsolatedScriptEnvironment(env =>
             {
                 var result = RunPowerShellScript(
-                    ProjectFile("DiagnosePlugin.ps1"),
+                    ProjectFile("tools", "DiagnosePlugin.ps1"),
                     "-StudioDir \"C:\\__MissingStudioSdkDir__\"",
                     env);
 
@@ -338,7 +338,7 @@ namespace TradosLlmProvider.Tests
                 var scriptDir = Path.Combine(env.TempRoot, "collect");
                 Directory.CreateDirectory(scriptDir);
                 var isolatedScript = Path.Combine(scriptDir, "CollectPluginEvidence.ps1");
-                File.Copy(ProjectFile("CollectPluginEvidence.ps1"), isolatedScript, overwrite: true);
+                File.Copy(ProjectFile("tools", "CollectPluginEvidence.ps1"), isolatedScript, overwrite: true);
 
                 var packagesDir = Path.Combine(env.AppDataDir, "Trados", "Trados Studio", "18", "Plugins", "Packages");
                 Directory.CreateDirectory(packagesDir);

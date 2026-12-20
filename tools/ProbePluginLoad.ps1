@@ -25,9 +25,10 @@ $unpackedPluginCandidates = @(
     (Join-Path $env:ProgramData "Trados\Trados Studio\Studio18\Plugins\Unpacked\TradosLlmProvider\TradosLlmProvider.dll"),
     (Join-Path $env:ProgramData "Trados\Trados Studio\Studio18\Plugins\Unpacked\Trados LLM Provider\TradosLlmProvider.dll")
 )
+$repoRoot = if ((Split-Path -Leaf $PSScriptRoot) -eq "tools") { Split-Path -Parent $PSScriptRoot } else { $PSScriptRoot }
 $builtCandidates = @(@(
-    (Join-Path $PSScriptRoot "TradosLlmProvider\bin\Release\TradosLlmProvider.dll"),
-    (Join-Path $PSScriptRoot "TradosLlmProvider\bin\Debug\TradosLlmProvider.dll")
+    (Join-Path $repoRoot "TradosLlmProvider\bin\Release\TradosLlmProvider.dll"),
+    (Join-Path $repoRoot "TradosLlmProvider\bin\Debug\TradosLlmProvider.dll")
 ) | Where-Object { Test-Path -LiteralPath $_ } |
     ForEach-Object { Get-Item -LiteralPath $_ } |
     Sort-Object LastWriteTimeUtc -Descending |

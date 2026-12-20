@@ -99,8 +99,9 @@ foreach ($dllName in @("Sdl.Core.PluginFramework.dll", "Sdl.LanguagePlatform.Tra
 
 Write-Host ""
 Write-Host "=== Our built DLL identity ==="
-$releaseDll = Join-Path $PSScriptRoot "TradosLlmProvider\bin\Release\TradosLlmProvider.dll"
-$debugDll = Join-Path $PSScriptRoot "TradosLlmProvider\bin\Debug\TradosLlmProvider.dll"
+$repoRoot = if ((Split-Path -Leaf $PSScriptRoot) -eq "tools") { Split-Path -Parent $PSScriptRoot } else { $PSScriptRoot }
+$releaseDll = Join-Path $repoRoot "TradosLlmProvider\bin\Release\TradosLlmProvider.dll"
+$debugDll = Join-Path $repoRoot "TradosLlmProvider\bin\Debug\TradosLlmProvider.dll"
 $builtDllCandidates = @(@($releaseDll, $debugDll) |
     Where-Object { Test-Path -LiteralPath $_ } |
     ForEach-Object { Get-Item -LiteralPath $_ } |
