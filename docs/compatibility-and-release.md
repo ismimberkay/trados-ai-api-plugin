@@ -2,14 +2,14 @@
 
 ## Kısa özet
 
-Trados LLM Provider, Trados Studio 2024 ve sonrası için tek `.sdlplugin` paketi olarak hedeflenir. En eski desteklenen sürüm Trados Studio 2024 olduğu için derleme Studio 18 SDK DLL'lerine karşı yapılır. Paket kendi içine RWS SDK DLL'lerini koymaz; bu sayede Studio güncellendiğinde Studio'nun kendi yüklediği DLL'ler kullanılır.
+Trados LLM Provider, yalnızca Trados Studio 2024'e özel değildir; Studio 18 (`18.0+`) / `.NET Framework 4.8` altyapısını paylaşan sürümler için tek `.sdlplugin` paketi olarak derlenir. Şu an yalnızca **Trados Studio 2024 (`18.1.4.6694`)** üzerinde test edilmiştir; aynı altyapıyı kullanan diğer sürümlerde de çalışması beklenir ancak henüz test edilmemiştir. Paket kendi içine RWS SDK DLL'lerini koymaz; bu sayede Studio güncellendiğinde Studio'nun kendi yüklediği DLL'ler kullanılır.
 
-Manifestte ürün sınırı `minversion="18.0"` olarak tutulur ve üst sınır yazılmaz. Bu, 2024 öncesini dışarıda bırakır ve sonraki Studio sürümleri için gereksiz bir kapatma yapmaz. Üst sınır davranışı Studio içinde ayrıca doğrulanmalıdır: yeni Studio sürümü çıktığında paketi temiz kurulumla yükle, eklenti listesinde göründüğünü ve provider ekleme akışının açıldığını kontrol et.
+Manifestte ürün sınırı `minversion="18.0"` olarak tutulur ve üst sınır yazılmaz. Bu, Studio 18 öncesi sürümleri dışarıda bırakır ve aynı altyapıyı paylaşan sonraki Studio sürümleri için gereksiz bir kapatma yapmaz. Üst sınır davranışı Studio içinde ayrıca doğrulanmalıdır: yeni Studio sürümü çıktığında paketi temiz kurulumla yükle, eklenti listesinde göründüğünü ve provider ekleme akışının açıldığını kontrol et.
 
 ## Uyumluluk stratejisi
 
 - Hedef framework: `.NET Framework 4.8`.
-- Hedef Studio SDK: Studio 18, yani Trados Studio 2024.
+- Hedef Studio SDK: Studio 18 (`18.0+`; yalnızca Trados Studio 2024 üzerinde test edildi).
 - SDK referansları: öncelikle `$(TRADOS_STUDIO18_DIR)` üzerinden alınır; tanımlı değilse varsayılan `C:\Program Files (x86)\Trados\Trados Studio\Studio18` yoluna geri döner.
 - RWS DLL'leri pakete kopyalanmaz: proje dosyasında SDK referansları için `Copy Local = false` karşılığı `<Private>False</Private>` kullanılır.
 - Studio18 yolunu koda gömme: üretim C# kodunda sabit Studio18 yolu yoktur; proje dosyaları ve build betikleri `TRADOS_STUDIO18_DIR` ortam değişkenini varsayılan `C:\Program Files (x86)\Trados\Trados Studio\Studio18` yolunun üzerine yazmak için kullanır.
@@ -24,7 +24,7 @@ Manifestte ürün sınırı `minversion="18.0"` olarak tutulur ve üst sınır y
 <RequiredProduct name="TradosStudio" minversion="18.0" />
 ```
 
-Bu satırda `maxversion` bilinçli olarak yoktur. Amaç, Studio 2024 ve sonrasında aynı paketin denenebilmesidir. RWS eklenti yükleyicisinin üst sınır olmayan paketleri gelecekteki ana sürümlerde nasıl ele alacağını kesin garanti sayma; yeni Studio sürümü çıktığında manuel doğrulama yapılmalıdır.
+Bu satırda `maxversion` bilinçli olarak yoktur. Amaç, Studio 18 (`18.0+`) ile aynı altyapıyı paylaşan sürümlerde de aynı paketin çalışabilmesidir (henüz yalnızca Trados Studio 2024 üzerinde test edilmiştir). RWS eklenti yükleyicisinin üst sınır olmayan paketleri gelecekteki ana sürümlerde nasıl ele alacağını kesin garanti sayma; yeni Studio sürümü çıktığında manuel doğrulama yapılmalıdır.
 
 `TradosLlmProvider.plugin.xml`, provider factory, WinForms UI ve Editor Ribbon (`LlmEditorRibbonGroup`, `ToggleLlmTranslationAction`, `RetranslateActiveSegmentAction`) extension kayıtlarını aynı assembly sürümüyle tutmalıdır. `AssemblyInfo.cs`, `.plugin.xml` ve `pluginpackage.manifest.xml` sürümleri birbirinden ayrılmamalıdır.
 

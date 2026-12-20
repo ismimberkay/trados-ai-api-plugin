@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using Sdl.Core.PluginFramework;
 
 [assembly: AssemblyTitle("TradosLlmProvider")]
-[assembly: AssemblyDescription("Multi-provider LLM translation provider for RWS Trados Studio 2024+")]
+[assembly: AssemblyDescription("Multi-provider LLM translation provider for RWS Trados Studio")]
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("Berkay")]
 [assembly: AssemblyProduct("TradosLlmProvider")]

@@ -1,11 +1,11 @@
 # Trados LLM Provider
 
 [![Latest Release](https://img.shields.io/github/v/release/ismimberkay/trados-ai-api-plugin?label=Download&color=2ea44f)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
-[![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B%20(2024)-0078D4)](#compatibility)
+[![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B-0078D4)](#compatibility)
 [![Tests](https://img.shields.io/badge/tests-320%2B%20passing-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Bring fast, low-cost LLMs like DeepSeek—plus Claude, OpenAI, or 100% offline local models (Ollama / LM Studio)—directly into RWS Trados Studio 2024.**
+**Bring fast, low-cost LLMs like DeepSeek—plus Claude, OpenAI, or 100% offline local models (Ollama / LM Studio)—directly into RWS Trados Studio.**
 
 Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. **Trados LLM Provider** is a free, open-source **BYOK (Bring Your Own Key)** translation provider built for real-world translation volume: sub-second segment responses, inline tag protection, glossary injection, style presets, and zero middleman servers.
 
@@ -55,7 +55,7 @@ mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "
 
 ### Compatibility
 
-* **Trados Studio:** Tested and verified on **Trados Studio 2024 (`18.1.4.6694`)**. The manifest targets `18.0+` with no upper version cap so it should work on newer compatible releases as well. If you encounter an issue on another version, please [open an issue](https://github.com/ismimberkay/trados-ai-api-plugin/issues) with your Studio build number.
+* **Trados Studio:** Not exclusive to Trados Studio 2024. Currently **tested and verified only on Trados Studio 2024 (`18.1.4.6694`)**; the manifest sets `minversion="18.0"` with no upper version cap, so it should work on other Trados Studio versions sharing the same Studio 18 / `.NET Framework 4.8` plugin architecture (untested). If you encounter an issue on another version, please [open an issue](https://github.com/ismimberkay/trados-ai-api-plugin/issues) with your Studio build number.
 * **Runtime:** `.NET Framework 4.8`, single `.sdlplugin` package, **zero external runtime dependencies** (no `Newtonsoft.Json` conflicts).
 
 ---
@@ -181,7 +181,7 @@ API keys are preserved by default. To remove them completely, delete `%LOCALAPPD
 
 ### Requirements
 
-* Windows + RWS Trados Studio 2024 (`Studio18`) installed
+* Windows + RWS Trados Studio (`Studio18` / `18.0+`, tested on 2024) installed
 * Visual Studio 2022 or later with the **.NET desktop development** workload
 * .NET SDK (for `dotnet test` only)
 * Strong-name key `TradosLlmProvider\TradosLlmProvider.snk` (included in repository)
