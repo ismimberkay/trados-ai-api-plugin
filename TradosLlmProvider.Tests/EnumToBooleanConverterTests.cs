@@ -47,5 +47,25 @@ namespace TradosLlmProvider.Tests
 
             Assert.Equal(Binding.DoNothing, result);
         }
+
+        [Fact]
+        public void ConvertReturnsFalseForUnrecognizedProviderParameter()
+        {
+            var converter = new EnumToBooleanConverter();
+
+            var result = converter.Convert(LlmProviderKind.DeepSeek, typeof(bool), "Gemini", CultureInfo.InvariantCulture);
+
+            Assert.False((bool)result);
+        }
+
+        [Fact]
+        public void ConvertBackReturnsDoNothingForUnrecognizedProviderParameter()
+        {
+            var converter = new EnumToBooleanConverter();
+
+            var result = converter.ConvertBack(true, typeof(LlmProviderKind), "Gemini", CultureInfo.InvariantCulture);
+
+            Assert.Equal(Binding.DoNothing, result);
+        }
     }
 }

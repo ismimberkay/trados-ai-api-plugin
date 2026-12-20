@@ -13,6 +13,7 @@ using Xunit;
 
 namespace TradosLlmProvider.Tests
 {
+    [Collection("PluginRuntimeState")]
     public sealed class ChatTranslationClientFactoryTests
     {
         [Fact]
@@ -80,7 +81,7 @@ namespace TradosLlmProvider.Tests
                         TargetLanguage = "Turkish",
                         SystemPrompt = "Translate only."
                     },
-                    CancellationToken.None).ConfigureAwait(false);
+                    CancellationToken.None);
 
                 Assert.Equal("Merhaba", response.TranslatedText);
             }

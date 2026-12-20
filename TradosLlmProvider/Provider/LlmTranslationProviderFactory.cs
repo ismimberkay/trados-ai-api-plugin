@@ -12,11 +12,7 @@ namespace TradosLlmProvider.Provider
     {
         public bool SupportsTranslationProviderUri(Uri translationProviderUri)
         {
-            return translationProviderUri != null &&
-                   string.Equals(
-                       translationProviderUri.Scheme,
-                       ProviderSettings.UriScheme,
-                       StringComparison.OrdinalIgnoreCase);
+            return ProviderSettings.TryResolveProviderFromUri(translationProviderUri, out _);
         }
 
         public ITranslationProvider CreateTranslationProvider(
@@ -24,24 +20,36 @@ namespace TradosLlmProvider.Provider
             string translationProviderState,
             ITranslationProviderCredentialStore credentialStore)
         {
-            if (!SupportsTranslationProviderUri(translationProviderUri))
+            if (!ProviderSettings.TryResolveProviderFromUri(translationProviderUri, out var expectedProvider))
             {
                 throw new ArgumentException("Unsupported translation provider URI.", nameof(translationProviderUri));
             }
 
-            var settings = ProviderSettings.DeserializeState(translationProviderState);
-            var apiKey = DpapiSecretStore.LoadApiKey(translationProviderUri, credentialStore);
-            return new LlmTranslationProvider(settings, apiKey);
+            var settings = ProviderSettings.DeserializeState(
+                translationProviderState,
+                expectedProvider,
+                out var providerMismatch);
+            var apiKey = providerMismatch
+                ? string.Empty
+                : DpapiSecretStore.LoadApiKey(translationProviderUri, credentialStore, settings.Endpoint);
+            var customUntrusted = expectedProvider == LlmProviderKind.Custom &&
+                (providerMismatch || !DpapiSecretStore.IsTrustedCustomEndpoint(settings.Endpoint, credentialStore));
+            return new LlmTranslationProvider(settings, apiKey, customUntrusted, credentialStore);
         }
 
         public TranslationProviderInfo GetTranslationProviderInfo(
             Uri translationProviderUri,
             string translationProviderState)
         {
-            var settings = ProviderSettings.DeserializeState(translationProviderState);
+            if (!ProviderSettings.TryResolveProviderFromUri(translationProviderUri, out var expectedProvider))
+            {
+                throw new ArgumentException("Unsupported translation provider URI.", nameof(translationProviderUri));
+            }
+
+            var settings = ProviderSettings.DeserializeState(translationProviderState, expectedProvider);
             return new TranslationProviderInfo
             {
-                Name = "Trados LLM Provider (" + LlmProviderDefaults.For(settings.Provider).DisplayName + ")",
+                Name = settings.BuildDisplayName(),
                 TranslationMethod = TranslationMethod.MachineTranslation
             };
         }

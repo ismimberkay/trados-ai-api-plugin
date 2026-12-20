@@ -7,18 +7,27 @@ $ErrorActionPreference = "Stop"
 if ([string]::IsNullOrWhiteSpace($StudioDir)) {
     $StudioDir = [Environment]::GetEnvironmentVariable("TRADOS_STUDIO18_DIR", "User")
 }
+if ([string]::IsNullOrWhiteSpace($StudioDir)) {
+    $StudioDir = "C:\Program Files (x86)\Trados\Trados Studio\Studio18"
+}
 
 $roamingStudioRoot = Join-Path $env:APPDATA "Trados\Trados Studio\18"
 $localStudioRoot = Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\18"
+$roamingStudio18Root = Join-Path $env:APPDATA "Trados\Trados Studio\Studio18"
+$localStudio18Root = Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\Studio18"
 
 $packageCandidates = @(
     (Join-Path $roamingStudioRoot "Plugins\Packages\TradosLlmProvider.sdlplugin"),
-    (Join-Path $localStudioRoot "Plugins\Packages\TradosLlmProvider.sdlplugin")
+    (Join-Path $localStudioRoot "Plugins\Packages\TradosLlmProvider.sdlplugin"),
+    (Join-Path $roamingStudio18Root "Plugins\Packages\TradosLlmProvider.sdlplugin"),
+    (Join-Path $localStudio18Root "Plugins\Packages\TradosLlmProvider.sdlplugin")
 )
 
 $unpackedRoots = @(
     (Join-Path $roamingStudioRoot "Plugins\Unpacked"),
-    (Join-Path $localStudioRoot "Plugins\Unpacked")
+    (Join-Path $localStudioRoot "Plugins\Unpacked"),
+    (Join-Path $roamingStudio18Root "Plugins\Unpacked"),
+    (Join-Path $localStudio18Root "Plugins\Unpacked")
 )
 
 Write-Host "=== Paths ==="
@@ -90,28 +99,92 @@ foreach ($dllName in @("Sdl.Core.PluginFramework.dll", "Sdl.LanguagePlatform.Tra
 
 Write-Host ""
 Write-Host "=== Our built DLL identity ==="
-$builtDll = Join-Path $PSScriptRoot "TradosLlmProvider\bin\Debug\TradosLlmProvider.dll"
-if (Test-Path -LiteralPath $builtDll) {
+$releaseDll = Join-Path $PSScriptRoot "TradosLlmProvider\bin\Release\TradosLlmProvider.dll"
+$debugDll = Join-Path $PSScriptRoot "TradosLlmProvider\bin\Debug\TradosLlmProvider.dll"
+$builtDllCandidates = @(@($releaseDll, $debugDll) |
+    Where-Object { Test-Path -LiteralPath $_ } |
+    ForEach-Object { Get-Item -LiteralPath $_ } |
+    Sort-Object LastWriteTimeUtc -Descending)
+$builtDll = if ($builtDllCandidates.Count -gt 0) { $builtDllCandidates[0].FullName } else { $null }
+if ($builtDll -and (Test-Path -LiteralPath $builtDll)) {
     $builtName = [Reflection.AssemblyName]::GetAssemblyName($builtDll)
+    Write-Host "Built DLL: $builtDll"
     Write-Host "TradosLlmProvider.dll: $($builtName.FullName)"
+    $resolver = [ResolveEventHandler] {
+        param($sender, $eventArgs)
+        $refName = New-Object Reflection.AssemblyName($eventArgs.Name)
+        $candidate = Join-Path $StudioDir ($refName.Name + ".dll")
+        if (Test-Path -LiteralPath $candidate) {
+            return [Reflection.Assembly]::LoadFrom($candidate)
+        }
+        return $null
+    }
+    [AppDomain]::CurrentDomain.add_AssemblyResolve($resolver)
+    try {
+        $builtAsm = $null
+        try {
+            $builtAsm = [Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($builtDll))
+        }
+        catch {
+            $ex = $_.Exception
+            if ($ex -is [System.Management.Automation.MethodInvocationException] -and $ex.InnerException) {
+                $ex = $ex.InnerException
+            }
+            Write-Host "  LOAD FAIL $builtDll -> $($ex.GetType().Name): $($ex.Message)"
+        }
+
+        if ($builtAsm) {
+            foreach ($extType in @(
+                "TradosLlmProvider.Provider.LlmTranslationProviderFactory",
+                "TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI",
+                "TradosLlmProvider.UI.LlmEditorRibbonGroup",
+                "TradosLlmProvider.UI.ToggleLlmTranslationAction",
+                "TradosLlmProvider.UI.RetranslateActiveSegmentAction"
+            )) {
+                try {
+                    $resolvedType = $builtAsm.GetType($extType, $false)
+                    if ($resolvedType) {
+                        Write-Host "  EXT OK   $($resolvedType.FullName)"
+                    }
+                    else {
+                        Write-Host "  EXT MISS $extType"
+                    }
+                }
+                catch {
+                    $ex = $_.Exception
+                    if ($ex -is [System.Management.Automation.MethodInvocationException] -and $ex.InnerException) {
+                        $ex = $ex.InnerException
+                    }
+                    Write-Host "  EXT FAIL $extType -> $($ex.GetType().Name): $($ex.Message)"
+                }
+            }
+        }
+    }
+    finally {
+        [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver)
+    }
 }
 else {
-    Write-Host "Built DLL not found at $builtDll"
+    Write-Host "Built DLL not found at $releaseDll or $debugDll"
 }
 
 Write-Host ""
 Write-Host "=== Recent diagnostic/log hits ==="
+$studioLogsDir = Join-Path $env:APPDATA "Trados\Trados Studio\Studio18\logs"
 $diagnosticFiles = @()
-foreach ($root in @($roamingStudioRoot, $localStudioRoot)) {
+foreach ($root in @($roamingStudioRoot, $localStudioRoot, $studioLogsDir)) {
     if (Test-Path -LiteralPath $root) {
-        $diagnosticFiles += Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
+        $found = @(Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue |
             Where-Object { $_.Extension -in ".log", ".txt" } |
             Sort-Object LastWriteTime -Descending |
-            Select-Object -First 40
+            Select-Object -First 40)
+        if ($found.Count -gt 0) {
+            $diagnosticFiles += $found
+        }
     }
 }
 
-$diagnosticFiles = @($diagnosticFiles | Sort-Object FullName -Unique)
+$diagnosticFiles = @($diagnosticFiles | Where-Object { $_ -ne $null } | Sort-Object FullName -Unique)
 foreach ($file in $diagnosticFiles) {
     $hits = @(Select-String -LiteralPath $file.FullName -Pattern "TradosLlmProvider|Trados LLM Provider|PluginManager|Could not load|FileLoadException|FileNotFoundException|TypeLoadException|ReflectionTypeLoad" -ErrorAction SilentlyContinue)
     if ($hits.Count -gt 0) {

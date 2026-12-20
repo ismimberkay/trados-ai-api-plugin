@@ -35,16 +35,17 @@ namespace TradosLlmProvider.Clients
                         httpClient);
 
                 default:
+                    var deepSeekOptions = BuildOptions(settings, apiKey);
                     return new DeepSeekChatTranslationClient(
                         new DeepSeekClientOptions
                         {
-                            Endpoint = settings.Endpoint ?? LlmProviderDefaults.For(LlmProviderKind.DeepSeek).Endpoint,
-                            ApiKey = apiKey ?? string.Empty,
-                            Model = settings.Model ?? LlmProviderDefaults.For(LlmProviderKind.DeepSeek).Model,
-                            Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 60),
-                            MaxRetries = 2,
-                            Temperature = settings.Temperature,
-                            MaxTokens = settings.MaxTokens > 0 ? (int?)settings.MaxTokens : null,
+                            Endpoint = deepSeekOptions.Endpoint,
+                            ApiKey = deepSeekOptions.ApiKey,
+                            Model = deepSeekOptions.Model,
+                            Timeout = deepSeekOptions.Timeout,
+                            MaxRetries = deepSeekOptions.MaxRetries,
+                            Temperature = deepSeekOptions.Temperature,
+                            MaxTokens = deepSeekOptions.MaxTokens,
                             DisableThinking = settings.DisableThinking
                         },
                         httpClient);
@@ -60,14 +61,15 @@ namespace TradosLlmProvider.Clients
             return new LlmClientOptions
             {
                 Endpoint = settings.Endpoint ?? LlmProviderDefaults.For(settings.Provider).Endpoint,
-                ApiKey = apiKey ?? string.Empty,
+                ApiKey = apiKey != null ? apiKey.Trim(' ') : string.Empty,
                 Model = settings.Model ?? LlmProviderDefaults.For(settings.Provider).Model,
-                Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 60),
+                Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : ProviderSettings.DefaultTimeoutSeconds),
                 MaxRetries = 2,
                 Temperature = settings.Temperature,
                 MaxTokens = settings.MaxTokens > 0 ? (int?)settings.MaxTokens : null,
                 AllowInsecureEndpoint = allowInsecure,
-                RequireApiKey = requireApiKey
+                RequireApiKey = requireApiKey,
+                AllowedHost = ProviderSettings.GetAllowedHost(settings.Provider)
             };
         }
     }

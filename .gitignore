@@ -399,3 +399,10 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# Diagnostic evidence output
+_diag/
+
+# Local PowerShell / NuGet runtime caches
+/Microsoft/
+/NuGet/

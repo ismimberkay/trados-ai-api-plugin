@@ -54,7 +54,7 @@ namespace TradosLlmProvider.Tests
                         TargetLanguage = "Turkish",
                         SystemPrompt = "Translate only."
                     },
-                    CancellationToken.None).ConfigureAwait(false);
+                    CancellationToken.None);
 
                 Assert.Equal("Merhaba dünya", response.TranslatedText);
                 Assert.Equal("gpt-6.2-astra", response.Model);
@@ -70,6 +70,8 @@ namespace TradosLlmProvider.Tests
             Assert.Equal("Translate only.", payload["instructions"]);
             Assert.Equal("Hello world", payload["input"]);
             Assert.Equal(512, Convert.ToInt32(payload["max_output_tokens"]));
+            Assert.True(payload.ContainsKey("store"));
+            Assert.False((bool)payload["store"]);
             Assert.False(payload.ContainsKey("messages"));
         }
 
@@ -86,7 +88,7 @@ namespace TradosLlmProvider.Tests
             using (var httpClient = new HttpClient(handler))
             using (var client = new OpenAiResponsesTranslationClient(CreateOptions(), httpClient))
             {
-                var response = await client.TranslateAsync(CreateRequest(), CancellationToken.None).ConfigureAwait(false);
+                var response = await client.TranslateAsync(CreateRequest(), CancellationToken.None);
                 Assert.Equal("Kısa yol", response.TranslatedText);
             }
         }
@@ -108,7 +110,7 @@ namespace TradosLlmProvider.Tests
             using (var client = new OpenAiResponsesTranslationClient(CreateOptions(), httpClient))
             {
                 var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(
-                    () => client.TranslateAsync(CreateRequest(), CancellationToken.None)).ConfigureAwait(false);
+                    () => client.TranslateAsync(CreateRequest(), CancellationToken.None));
 
                 Assert.Contains("401", exception.Message, StringComparison.Ordinal);
             }
@@ -145,7 +147,7 @@ namespace TradosLlmProvider.Tests
             using (var httpClient = new HttpClient(handler))
             using (var client = new OpenAiResponsesTranslationClient(options, httpClient))
             {
-                var response = await client.TranslateAsync(CreateRequest(), CancellationToken.None).ConfigureAwait(false);
+                var response = await client.TranslateAsync(CreateRequest(), CancellationToken.None);
                 Assert.Equal("Merhaba dünya", response.TranslatedText);
             }
 

@@ -40,8 +40,15 @@ namespace TradosLlmProvider.Tests
         }
     }
 
-    public sealed class PromptPresetsAndGlossaryImportTests
+    [Collection("PluginRuntimeState")]
+    public sealed class PromptPresetsAndGlossaryImportTests : IDisposable
     {
+        private readonly string _originalUiLanguage = PluginRuntimeState.ActiveUiLanguage;
+
+        public void Dispose()
+        {
+            PluginRuntimeState.ActiveUiLanguage = _originalUiLanguage;
+        }
         [Fact]
         public void PromptPresets_AllContainRequiredVariablesAndPassValidation()
         {

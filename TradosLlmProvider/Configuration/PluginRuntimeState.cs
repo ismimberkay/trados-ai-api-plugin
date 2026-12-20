@@ -16,6 +16,10 @@ namespace TradosLlmProvider.Configuration
 
         public static event EventHandler StateChanged;
 
+        public static event EventHandler UiLanguageChanged;
+
+        internal static Func<DateTime> UtcNowProvider { get; set; } = () => DateTime.UtcNow;
+
         public static bool IsTranslationEnabled
         {
             get => Volatile.Read(ref _isTranslationEnabled) == 1;
@@ -25,7 +29,7 @@ namespace TradosLlmProvider.Configuration
                 var previous = Interlocked.Exchange(ref _isTranslationEnabled, next);
                 if (previous != next)
                 {
-                    StateChanged?.Invoke(null, EventArgs.Empty);
+                    InvokeSafely(StateChanged);
                 }
             }
         }
@@ -39,7 +43,7 @@ namespace TradosLlmProvider.Configuration
                 var previous = Interlocked.Exchange(ref _activeUiLanguage, normalized);
                 if (!string.Equals(previous, normalized, StringComparison.Ordinal))
                 {
-                    StateChanged?.Invoke(null, EventArgs.Empty);
+                    InvokeSafely(UiLanguageChanged);
                 }
             }
         }
@@ -52,7 +56,7 @@ namespace TradosLlmProvider.Configuration
                 var next = current == 1 ? 0 : 1;
                 if (Interlocked.CompareExchange(ref _isTranslationEnabled, next, current) == current)
                 {
-                    StateChanged?.Invoke(null, EventArgs.Empty);
+                    InvokeSafely(StateChanged);
                     return next == 1;
                 }
             }
@@ -64,18 +68,23 @@ namespace TradosLlmProvider.Configuration
             {
                 _bypassArmed = true;
                 _bypassTargetKey = null;
-                _bypassExpiresUtc = DateTime.UtcNow.Add(ScopedBypassTtl);
+                _bypassExpiresUtc = GetUtcNow().Add(ScopedBypassTtl);
             }
         }
 
         public static void RequestCacheBypass(string segmentSourceText)
         {
             var normalized = NormalizeBypassKey(segmentSourceText);
+            if (string.IsNullOrEmpty(normalized))
+            {
+                return;
+            }
+
             lock (BypassSync)
             {
                 _bypassArmed = true;
-                _bypassTargetKey = string.IsNullOrEmpty(normalized) ? null : normalized;
-                _bypassExpiresUtc = DateTime.UtcNow.Add(ScopedBypassTtl);
+                _bypassTargetKey = normalized;
+                _bypassExpiresUtc = GetUtcNow().Add(ScopedBypassTtl);
             }
         }
 
@@ -93,7 +102,7 @@ namespace TradosLlmProvider.Configuration
                     return false;
                 }
 
-                if (DateTime.UtcNow > _bypassExpiresUtc)
+                if (GetUtcNow() > _bypassExpiresUtc)
                 {
                     _bypassArmed = false;
                     _bypassTargetKey = null;
@@ -121,6 +130,31 @@ namespace TradosLlmProvider.Configuration
             {
                 _bypassArmed = false;
                 _bypassTargetKey = null;
+            }
+        }
+
+        private static DateTime GetUtcNow()
+        {
+            return (UtcNowProvider ?? (() => DateTime.UtcNow))();
+        }
+
+        private static void InvokeSafely(EventHandler handler)
+        {
+            if (handler == null)
+            {
+                return;
+            }
+
+            var invocationList = handler.GetInvocationList();
+            for (var i = 0; i < invocationList.Length; i++)
+            {
+                try
+                {
+                    ((EventHandler)invocationList[i])(null, EventArgs.Empty);
+                }
+                catch
+                {
+                }
             }
         }
 

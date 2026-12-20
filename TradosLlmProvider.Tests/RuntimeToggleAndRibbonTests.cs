@@ -48,7 +48,7 @@ namespace TradosLlmProvider.Tests
 
                 if (string.IsNullOrWhiteSpace(studioDir))
                 {
-                    return null;
+                    studioDir = @"C:\Program Files (x86)\Trados\Trados Studio\Studio18";
                 }
 
                 var simpleName = new AssemblyName(args.Name).Name;
@@ -59,11 +59,20 @@ namespace TradosLlmProvider.Tests
     }
 
     [Collection("PluginRuntimeState")]
-    public sealed class RuntimeToggleAndRibbonTests
+    public sealed class RuntimeToggleAndRibbonTests : IDisposable
     {
+        private readonly string _originalUiLanguage = PluginRuntimeState.ActiveUiLanguage;
+
         static RuntimeToggleAndRibbonTests()
         {
             StudioAssemblyResolver.EnsureRegistered();
+        }
+
+        public void Dispose()
+        {
+            PluginRuntimeState.ActiveUiLanguage = _originalUiLanguage;
+            PluginRuntimeState.IsTranslationEnabled = true;
+            PluginRuntimeState.ClearCacheBypass();
         }
 
         private static LanguagePair CreateEnToTr()
@@ -196,7 +205,7 @@ namespace TradosLlmProvider.Tests
                 try
                 {
                     PluginRuntimeState.IsTranslationEnabled = true;
-                    PluginRuntimeState.ConsumeCacheBypass();
+                    PluginRuntimeState.ClearCacheBypass();
 
                     var initial = direction.SearchSegment(settings, CreateSegment(pair, "Hello"));
                     Assert.Equal(1, initial.Count);
@@ -220,7 +229,7 @@ namespace TradosLlmProvider.Tests
                 finally
                 {
                     PluginRuntimeState.IsTranslationEnabled = true;
-                    PluginRuntimeState.ConsumeCacheBypass();
+                    PluginRuntimeState.ClearCacheBypass();
                 }
             }
         }
@@ -237,11 +246,12 @@ namespace TradosLlmProvider.Tests
         {
             var toggleAction = new ToggleLlmTranslationAction();
             var retranslateAction = new RetranslateActiveSegmentAction();
+            var originalUiLanguage = PluginRuntimeState.ActiveUiLanguage;
 
             try
             {
                 PluginRuntimeState.IsTranslationEnabled = true;
-                PluginRuntimeState.ConsumeCacheBypass();
+                PluginRuntimeState.ClearCacheBypass();
 
                 toggleAction.Initialize();
                 retranslateAction.Initialize();
@@ -270,9 +280,18 @@ namespace TradosLlmProvider.Tests
             }
             finally
             {
+                InvokeDetachRuntimeState(toggleAction);
+                InvokeDetachRuntimeState(retranslateAction);
+                PluginRuntimeState.ActiveUiLanguage = originalUiLanguage;
                 PluginRuntimeState.IsTranslationEnabled = true;
-                PluginRuntimeState.ConsumeCacheBypass();
+                PluginRuntimeState.ClearCacheBypass();
             }
+        }
+
+        private static void InvokeDetachRuntimeState(object action)
+        {
+            var detach = action?.GetType().GetMethod("DetachRuntimeState", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            detach?.Invoke(action, null);
         }
 
         [Fact]
@@ -541,14 +560,14 @@ namespace TradosLlmProvider.Tests
 
                 mode = "empty";
                 PluginRuntimeState.RequestCacheBypass("Hello");
-                await pipeline.TranslateAsync(
+                await Assert.ThrowsAsync<InvalidOperationException>(() => pipeline.TranslateAsync(
                     new TradosLlmProvider.Quality.SegmentTranslationRequest
                     {
                         Elements = new[] { TradosLlmProvider.Quality.TaggedTextElement.FromText("Hello") },
                         SourceLanguage = "English",
                         TargetLanguage = "Turkish"
                     },
-                    CancellationToken.None);
+                    CancellationToken.None));
 
                 mode = "throw";
                 var afterFailures = await pipeline.TranslateAsync(
@@ -724,6 +743,342 @@ namespace TradosLlmProvider.Tests
                 SynchronizationContext.SetSynchronizationContext(prevContext);
                 PluginRuntimeState.IsTranslationEnabled = true;
                 PluginRuntimeState.ClearCacheBypass();
+            }
+        }
+
+        [Fact]
+        public void RetranslateExecuteForDocument_RepeatedClicksDetachPriorSubscriptionAndFireCallbackOnce()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            RunRepeatedRetranslateClickTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunRepeatedRetranslateClickTest()
+        {
+            var executeRetranslate = typeof(RetranslateActiveSegmentAction).GetMethod(
+                "ExecuteRetranslate",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(executeRetranslate);
+
+            var pair = CreateEnToTr();
+            var internalDoc = new FakeInternalDocument();
+            var freshResults = new SearchResults();
+            var freshUnit = new TranslationUnit(CreateSegment(pair, "Hello"), CreateSegment(pair, "Yeni çeviri"))
+            {
+                Origin = TranslationUnitOrigin.Nmt
+            };
+            freshResults.Add(new SearchResult(freshUnit));
+
+            var targetNode = new object();
+            var view = new FakeSideBySideView(targetNode, new FakeTranslationResults(freshResults));
+            var docWrapper = new FakeDocumentWrapper(internalDoc, view);
+
+            EventHandler readyHandlers = null;
+            EventHandler translatedHandlers = null;
+            EventHandler changedHandlers = null;
+            var lookupCalls = 0;
+
+            var prevContext = SynchronizationContext.Current;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(null);
+                PluginRuntimeState.IsTranslationEnabled = true;
+                PluginRuntimeState.ClearCacheBypass();
+
+                object[] BuildArgs() => new object[]
+                {
+                    docWrapper,
+                    "seg-1",
+                    "Hello",
+                    new Action<EventHandler>(h => readyHandlers += h),
+                    new Action<EventHandler>(h => readyHandlers -= h),
+                    new Action<EventHandler>(h => translatedHandlers += h),
+                    new Action<EventHandler>(h => translatedHandlers -= h),
+                    new Action<EventHandler>(h => changedHandlers += h),
+                    new Action<EventHandler>(h => changedHandlers -= h),
+                    new Func<string>(() => "seg-1"),
+                    new System.Action(() => lookupCalls++)
+                };
+
+                executeRetranslate.Invoke(null, BuildArgs());
+                executeRetranslate.Invoke(null, BuildArgs());
+
+                Assert.Equal(2, lookupCalls);
+                Assert.NotNull(readyHandlers);
+                Assert.Single(readyHandlers.GetInvocationList());
+                Assert.NotNull(translatedHandlers);
+                Assert.Single(translatedHandlers.GetInvocationList());
+                Assert.NotNull(changedHandlers);
+                Assert.Single(changedHandlers.GetInvocationList());
+
+                readyHandlers.Invoke(docWrapper, EventArgs.Empty);
+
+                Assert.Equal(1, internalDoc.ApplyCount);
+                Assert.Null(readyHandlers);
+                Assert.Null(translatedHandlers);
+                Assert.Null(changedHandlers);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(prevContext);
+                PluginRuntimeState.IsTranslationEnabled = true;
+                PluginRuntimeState.ClearCacheBypass();
+            }
+        }
+
+        [Fact]
+        public void ExecuteRetranslate_GuardsAppliedByStudioSegmentChangeAndTriggerFailure()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            RunExecuteRetranslateGuardsTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunExecuteRetranslateGuardsTest()
+        {
+            var executeRetranslate = typeof(RetranslateActiveSegmentAction).GetMethod(
+                "ExecuteRetranslate",
+                BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(executeRetranslate);
+
+            var pair = CreateEnToTr();
+            FakeDocumentWrapper CreateDocWrapper(out FakeInternalDocument internalDoc)
+            {
+                internalDoc = new FakeInternalDocument();
+                var freshResults = new SearchResults();
+                var freshUnit = new TranslationUnit(CreateSegment(pair, "Hello"), CreateSegment(pair, "Yeni çeviri"))
+                {
+                    Origin = TranslationUnitOrigin.Nmt
+                };
+                freshResults.Add(new SearchResult(freshUnit));
+                var view = new FakeSideBySideView(new object(), new FakeTranslationResults(freshResults));
+                return new FakeDocumentWrapper(internalDoc, view);
+            }
+
+            var prevContext = SynchronizationContext.Current;
+            try
+            {
+                SynchronizationContext.SetSynchronizationContext(null);
+                PluginRuntimeState.IsTranslationEnabled = true;
+                PluginRuntimeState.ClearCacheBypass();
+
+                // (a) Firing translatedHandlers sets appliedByStudio so readyHandlers does NOT call ApplySegmentTranslation a second time
+                {
+                    var docWrapper = CreateDocWrapper(out var internalDoc);
+                    EventHandler readyHandlers = null;
+                    EventHandler translatedHandlers = null;
+                    EventHandler changedHandlers = null;
+
+                    executeRetranslate.Invoke(null, new object[]
+                    {
+                        docWrapper, "seg-1", "Hello",
+                        new Action<EventHandler>(h => readyHandlers += h),
+                        new Action<EventHandler>(h => readyHandlers -= h),
+                        new Action<EventHandler>(h => translatedHandlers += h),
+                        new Action<EventHandler>(h => translatedHandlers -= h),
+                        new Action<EventHandler>(h => changedHandlers += h),
+                        new Action<EventHandler>(h => changedHandlers -= h),
+                        new Func<string>(() => "seg-1"),
+                        new System.Action(() =>
+                        {
+                            translatedHandlers?.Invoke(docWrapper, EventArgs.Empty);
+                            readyHandlers?.Invoke(docWrapper, EventArgs.Empty);
+                        })
+                    });
+
+                    Assert.Equal(0, internalDoc.ApplyCount);
+                    Assert.Null(readyHandlers);
+                    Assert.Null(translatedHandlers);
+                    Assert.Null(changedHandlers);
+                }
+
+                // (b) getCurrentSegmentId() returning "seg-2" when targetSegmentId == "seg-1" skips ApplySegmentTranslation
+                {
+                    var docWrapper = CreateDocWrapper(out var internalDoc);
+                    EventHandler readyHandlers = null;
+                    EventHandler translatedHandlers = null;
+                    EventHandler changedHandlers = null;
+
+                    executeRetranslate.Invoke(null, new object[]
+                    {
+                        docWrapper, "seg-1", "Hello",
+                        new Action<EventHandler>(h => readyHandlers += h),
+                        new Action<EventHandler>(h => readyHandlers -= h),
+                        new Action<EventHandler>(h => translatedHandlers += h),
+                        new Action<EventHandler>(h => translatedHandlers -= h),
+                        new Action<EventHandler>(h => changedHandlers += h),
+                        new Action<EventHandler>(h => changedHandlers -= h),
+                        new Func<string>(() => "seg-2"),
+                        new System.Action(() => readyHandlers?.Invoke(docWrapper, EventArgs.Empty))
+                    });
+
+                    Assert.Equal(0, internalDoc.ApplyCount);
+                    Assert.Null(readyHandlers);
+                    Assert.Null(translatedHandlers);
+                    Assert.Null(changedHandlers);
+                }
+
+                // (c) Firing changedHandlers detaches all handlers and clears PluginRuntimeState cache bypass
+                {
+                    var docWrapper = CreateDocWrapper(out var internalDoc);
+                    EventHandler readyHandlers = null;
+                    EventHandler translatedHandlers = null;
+                    EventHandler changedHandlers = null;
+
+                    executeRetranslate.Invoke(null, new object[]
+                    {
+                        docWrapper, "seg-1", "Hello",
+                        new Action<EventHandler>(h => readyHandlers += h),
+                        new Action<EventHandler>(h => readyHandlers -= h),
+                        new Action<EventHandler>(h => translatedHandlers += h),
+                        new Action<EventHandler>(h => translatedHandlers -= h),
+                        new Action<EventHandler>(h => changedHandlers += h),
+                        new Action<EventHandler>(h => changedHandlers -= h),
+                        new Func<string>(() => "seg-1"),
+                        new System.Action(() => { })
+                    });
+
+                    Assert.NotNull(changedHandlers);
+                    changedHandlers.Invoke(docWrapper, EventArgs.Empty);
+
+                    Assert.Null(readyHandlers);
+                    Assert.Null(translatedHandlers);
+                    Assert.Null(changedHandlers);
+                    Assert.False(PluginRuntimeState.ConsumeCacheBypass("Hello"));
+                    Assert.Equal(0, internalDoc.ApplyCount);
+                }
+
+                // (d) triggerLookup throwing detaches all handlers and clears cache bypass
+                {
+                    var docWrapper = CreateDocWrapper(out var internalDoc);
+                    EventHandler readyHandlers = null;
+                    EventHandler translatedHandlers = null;
+                    EventHandler changedHandlers = null;
+
+                    var tie = Assert.Throws<TargetInvocationException>(() => executeRetranslate.Invoke(null, new object[]
+                    {
+                        docWrapper, "seg-1", "Hello",
+                        new Action<EventHandler>(h => readyHandlers += h),
+                        new Action<EventHandler>(h => readyHandlers -= h),
+                        new Action<EventHandler>(h => translatedHandlers += h),
+                        new Action<EventHandler>(h => translatedHandlers -= h),
+                        new Action<EventHandler>(h => changedHandlers += h),
+                        new Action<EventHandler>(h => changedHandlers -= h),
+                        new Func<string>(() => "seg-1"),
+                        new System.Action(() => throw new InvalidOperationException("Lookup boom"))
+                    }));
+
+                    Assert.IsType<InvalidOperationException>(tie.InnerException);
+                    Assert.Null(readyHandlers);
+                    Assert.Null(translatedHandlers);
+                    Assert.Null(changedHandlers);
+                    Assert.False(PluginRuntimeState.ConsumeCacheBypass("Hello"));
+                    Assert.Equal(0, internalDoc.ApplyCount);
+                }
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(prevContext);
+                PluginRuntimeState.IsTranslationEnabled = true;
+                PluginRuntimeState.ClearCacheBypass();
+            }
+        }
+
+        [Fact]
+        public void ReadOnlyLanguageDirectionWriteMethods_ReturnDiscardWithoutThrowing()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            RunReadOnlyWriteMethodsTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunReadOnlyWriteMethodsTest()
+        {
+            var pair = CreateEnToTr();
+            var provider = new LlmTranslationProvider(new ProviderSettings(), "test-key");
+            var direction = (LlmTranslationProviderLanguageDirection)provider.GetLanguageDirection(pair);
+            var units = new[] { CreateUnit(pair, "One"), CreateUnit(pair, "Two") };
+            var importSettings = new ImportSettings();
+
+            var singleAdd = direction.AddTranslationUnit(units[0], importSettings);
+            Assert.NotNull(singleAdd);
+            Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, singleAdd.Action);
+
+            var batchAdd = direction.AddTranslationUnits(units, importSettings);
+            Assert.Equal(2, batchAdd.Length);
+            Assert.All(batchAdd, r => Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, r.Action));
+
+            var addOrUpdate = direction.AddOrUpdateTranslationUnits(units, new[] { 1, 2 }, importSettings);
+            Assert.Equal(2, addOrUpdate.Length);
+            Assert.All(addOrUpdate, r => Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, r.Action));
+
+            var maskedAdd = direction.AddTranslationUnitsMasked(units, importSettings, new[] { true, false });
+            Assert.Equal(2, maskedAdd.Length);
+            Assert.All(maskedAdd, r => Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, r.Action));
+
+            var maskedAddOrUpdate = direction.AddOrUpdateTranslationUnitsMasked(units, new[] { 1, 2 }, importSettings, new[] { true, false });
+            Assert.Equal(2, maskedAddOrUpdate.Length);
+            Assert.All(maskedAddOrUpdate, r => Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, r.Action));
+
+            var singleUpdate = direction.UpdateTranslationUnit(units[0]);
+            Assert.NotNull(singleUpdate);
+            Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, singleUpdate.Action);
+
+            var batchUpdate = direction.UpdateTranslationUnits(units);
+            Assert.Equal(2, batchUpdate.Length);
+            Assert.All(batchUpdate, r => Assert.Equal(Sdl.LanguagePlatform.TranslationMemory.Action.Discard, r.Action));
+
+            Assert.Empty(direction.AddTranslationUnits(null, importSettings));
+            Assert.Empty(direction.UpdateTranslationUnits(Array.Empty<TranslationUnit>()));
+        }
+
+        [Fact]
+        public void UpdateConfigurationAndLoadState_ResetProviderTranslationCache()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            RunProviderCacheResetTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunProviderCacheResetTest()
+        {
+            using (var server = new CountingOpenAiLoopbackServer("Merhaba"))
+            {
+                var pair = CreateEnToTr();
+                var settings = CreateLoopbackSettings(server.BaseUrl, enableBatch: false);
+                var provider = new LlmTranslationProvider(settings, "test-key");
+                var direction = (LlmTranslationProviderLanguageDirection)provider.GetLanguageDirection(pair);
+                var searchSettings = new SearchSettings();
+
+                try
+                {
+                    PluginRuntimeState.IsTranslationEnabled = true;
+                    PluginRuntimeState.ClearCacheBypass();
+
+                    var first = direction.SearchSegment(searchSettings, CreateSegment(pair, "Hello"));
+                    Assert.Equal(1, first.Count);
+                    Assert.Equal(1, server.RequestCount);
+
+                    var cached = direction.SearchSegment(searchSettings, CreateSegment(pair, "Hello"));
+                    Assert.Equal(1, cached.Count);
+                    Assert.Equal(1, server.RequestCount);
+
+                    provider.UpdateConfiguration(settings, "test-key");
+                    var afterUpdate = direction.SearchSegment(searchSettings, CreateSegment(pair, "Hello"));
+                    Assert.Equal(1, afterUpdate.Count);
+                    Assert.Equal(2, server.RequestCount);
+
+                    provider.LoadState(provider.SerializeState());
+                    var afterLoadState = direction.SearchSegment(searchSettings, CreateSegment(pair, "Hello"));
+                    Assert.Equal(1, afterLoadState.Count);
+                    Assert.Equal(3, server.RequestCount);
+                }
+                finally
+                {
+                    PluginRuntimeState.IsTranslationEnabled = true;
+                    PluginRuntimeState.ClearCacheBypass();
+                }
             }
         }
 
@@ -915,37 +1270,100 @@ namespace TradosLlmProvider.Tests
                         break;
                     }
 
-                    using (client)
-                    using (var stream = client.GetStream())
+                    try
                     {
-                        Interlocked.Increment(ref _requestCount);
-
-                        var buffer = new byte[4096];
-                        var headerBuilder = new StringBuilder();
-                        while (headerBuilder.ToString().IndexOf("\r\n\r\n", StringComparison.Ordinal) < 0)
+                        using (client)
+                        using (var stream = client.GetStream())
+                        using (var rawBytes = new MemoryStream())
                         {
-                            var read = await stream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false);
-                            if (read <= 0)
+                            Interlocked.Increment(ref _requestCount);
+
+                            var buffer = new byte[4096];
+                            var headerEndIndex = -1;
+                            while (headerEndIndex < 0)
                             {
-                                break;
+                                var read = await stream.ReadAsync(buffer, 0, buffer.Length, ct).ConfigureAwait(false);
+                                if (read <= 0)
+                                {
+                                    break;
+                                }
+
+                                rawBytes.Write(buffer, 0, read);
+                                headerEndIndex = FindHeaderTerminator(rawBytes.GetBuffer(), (int)rawBytes.Length);
                             }
 
-                            headerBuilder.Append(Encoding.ASCII.GetString(buffer, 0, read));
-                        }
+                            if (headerEndIndex >= 0)
+                            {
+                                var headerText = Encoding.ASCII.GetString(rawBytes.GetBuffer(), 0, headerEndIndex);
+                                var contentLength = ParseContentLength(headerText);
+                                var bodyStartIndex = headerEndIndex + 4;
+                                var bodyBytesRead = (int)rawBytes.Length - bodyStartIndex;
+                                while (bodyBytesRead < contentLength)
+                                {
+                                    var remaining = contentLength - bodyBytesRead;
+                                    var read = await stream.ReadAsync(buffer, 0, Math.Min(buffer.Length, remaining), ct).ConfigureAwait(false);
+                                    if (read <= 0)
+                                    {
+                                        break;
+                                    }
 
-                        var body = "{\"choices\":[{\"message\":{\"content\":\"" + _replyText + "\"}}]}";
-                        var bodyBytes = Encoding.UTF8.GetBytes(body);
-                        var responseHeaders =
-                            "HTTP/1.1 200 OK\r\n" +
-                            "Content-Type: application/json; charset=utf-8\r\n" +
-                            "Content-Length: " + bodyBytes.Length + "\r\n" +
-                            "Connection: close\r\n\r\n";
-                        var headerBytes = Encoding.ASCII.GetBytes(responseHeaders);
-                        await stream.WriteAsync(headerBytes, 0, headerBytes.Length, ct).ConfigureAwait(false);
-                        await stream.WriteAsync(bodyBytes, 0, bodyBytes.Length, ct).ConfigureAwait(false);
-                        await stream.FlushAsync(ct).ConfigureAwait(false);
+                                    bodyBytesRead += read;
+                                }
+                            }
+
+                            var body = "{\"choices\":[{\"message\":{\"content\":\"" + _replyText + "\"}}]}";
+                            var bodyBytes = Encoding.UTF8.GetBytes(body);
+                            var responseHeaders =
+                                "HTTP/1.1 200 OK\r\n" +
+                                "Content-Type: application/json; charset=utf-8\r\n" +
+                                "Content-Length: " + bodyBytes.Length + "\r\n" +
+                                "Connection: close\r\n\r\n";
+                            var headerBytes = Encoding.ASCII.GetBytes(responseHeaders);
+                            await stream.WriteAsync(headerBytes, 0, headerBytes.Length, ct).ConfigureAwait(false);
+                            await stream.WriteAsync(bodyBytes, 0, bodyBytes.Length, ct).ConfigureAwait(false);
+                            await stream.FlushAsync(ct).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception) when (!ct.IsCancellationRequested)
+                    {
                     }
                 }
+            }
+
+            private static int FindHeaderTerminator(byte[] data, int length)
+            {
+                for (var i = 0; i <= length - 4; i++)
+                {
+                    if (data[i] == '\r' && data[i + 1] == '\n' && data[i + 2] == '\r' && data[i + 3] == '\n')
+                    {
+                        return i;
+                    }
+                }
+
+                return -1;
+            }
+
+            private static int ParseContentLength(string headers)
+            {
+                var lines = headers.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+                for (var i = 1; i < lines.Length; i++)
+                {
+                    var colon = lines[i].IndexOf(':');
+                    if (colon <= 0)
+                    {
+                        continue;
+                    }
+
+                    var name = lines[i].Substring(0, colon).Trim();
+                    if (string.Equals(name, "Content-Length", StringComparison.OrdinalIgnoreCase) &&
+                        int.TryParse(lines[i].Substring(colon + 1).Trim(), out var length) &&
+                        length > 0)
+                    {
+                        return length;
+                    }
+                }
+
+                return 0;
             }
 
             public void Dispose()

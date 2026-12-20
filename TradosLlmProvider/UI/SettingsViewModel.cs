@@ -69,10 +69,12 @@ namespace TradosLlmProvider.UI
         public const int QualityTabIndex = 2;
 
         private readonly Dictionary<string, string> _errors = new Dictionary<string, string>();
-        private readonly Dictionary<LlmProviderKind, string> _providerApiKeys = new Dictionary<LlmProviderKind, string>();
-        private readonly Func<LlmProviderKind, string> _apiKeyLoader;
+        private readonly Dictionary<string, string> _providerApiKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly object _testCancellationSync = new object();
+        private readonly Func<LlmProviderKind, string, string> _apiKeyLoader;
         private readonly Func<ProviderSettings, string, IDisposableChatTranslationClient> _clientFactory;
         private LlmProviderKind _providerKind;
+        private bool _isSwitchingProvider;
         private string _apiKey;
         private bool _isApiKeyVisible;
         private string _model;
@@ -95,8 +97,10 @@ namespace TradosLlmProvider.UI
         private PromptPresetOption _selectedPromptPreset;
         private bool _isUpdatingPresets;
         private bool _isTesting;
+        private bool _isImportingGlossary;
         private string _testResultMessage;
         private bool _testSucceeded;
+        private bool _hasAttemptedSave;
         private string _profileTestInput;
         private bool _isRunningProfileTest;
         private string _profileTestStatusMessage;
@@ -104,9 +108,13 @@ namespace TradosLlmProvider.UI
         private string _activeProfileTestHeader;
         private string _activeProfileTestResult;
         private string _profileComparisonHeader;
+        private TestConnectionPair _lastActiveProfileTestPair;
+        private TestConnectionPair _lastProfileComparisonPair;
+        private readonly List<string> _lastProfileComparisonNameKeys = new List<string>();
+        private CancellationTokenSource _testCancellation;
 
         public SettingsViewModel(ProviderSettings settings, string existingApiKey)
-            : this(settings, existingApiKey, null, null)
+            : this(settings, existingApiKey, (Func<LlmProviderKind, string, string>)null, null, true, false)
         {
         }
 
@@ -123,15 +131,33 @@ namespace TradosLlmProvider.UI
             string existingApiKey,
             Func<LlmProviderKind, string> apiKeyLoader,
             Func<ProviderSettings, string, IDisposableChatTranslationClient> clientFactory)
+            : this(
+                settings,
+                existingApiKey,
+                apiKeyLoader != null ? new Func<LlmProviderKind, string, string>((kind, _) => apiKeyLoader(kind)) : null,
+                clientFactory,
+                true,
+                false)
+        {
+        }
+
+        internal SettingsViewModel(
+            ProviderSettings settings,
+            string existingApiKey,
+            Func<LlmProviderKind, string, string> apiKeyLoader,
+            Func<ProviderSettings, string, IDisposableChatTranslationClient> clientFactory,
+            bool useEndpointLoader,
+            bool isCredentialPrompt = false)
         {
             var current = settings ?? new ProviderSettings();
+            IsCredentialPrompt = isCredentialPrompt;
             _providerKind = current.Provider;
             _apiKeyLoader = apiKeyLoader;
             _clientFactory = clientFactory ?? ((s, key) => ChatTranslationClientFactory.Create(s, key));
             _apiKey = existingApiKey ?? string.Empty;
-            _providerApiKeys[_providerKind] = _apiKey;
             _model = current.Model;
             _endpoint = current.Endpoint;
+            _providerApiKeys[GetApiKeySlotKey(_providerKind, _endpoint)] = _apiKey;
             _temperature = current.Temperature;
             _maxTokensText = current.MaxTokens.ToString(CultureInfo.InvariantCulture);
             _timeoutSecondsText = current.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
@@ -145,7 +171,7 @@ namespace TradosLlmProvider.UI
             _uiLanguage = ProviderSettings.NormalizeUiLanguage(current.UiLanguage);
             _sourceLanguageOverride = ProviderSettings.NormalizeLanguageOverride(current.SourceLanguageOverride);
             _targetLanguageOverride = ProviderSettings.NormalizeLanguageOverride(current.TargetLanguageOverride);
-            _profileTestInput = "The system must be calibrated before the operation begins.";
+            _profileTestInput = PromptPresetCatalog.GetStaticExampleSource(_uiLanguage);
 
             SuggestedModels = new ObservableCollection<string>();
             LanguageOptions = new ObservableCollection<string>();
@@ -158,15 +184,18 @@ namespace TradosLlmProvider.UI
             RefreshPromptPresets();
             RefreshStaticProfileExamples();
 
-            TestConnectionCommand = new RelayCommand(async _ => await TestConnectionAsync(), _ => !IsBusy);
-            TestActiveProfileCommand = new RelayCommand(async _ => await TestActiveProfileAsync(), _ => !IsBusy);
-            CompareFourProfilesCommand = new RelayCommand(async _ => await CompareFourProfilesAsync(), _ => !IsBusy);
+            TestConnectionCommand = new RelayCommand(_ => ExecuteSafeAsync(TestConnectionAsync), _ => !IsBusy);
+            TestActiveProfileCommand = new RelayCommand(_ => ExecuteSafeAsync(TestActiveProfileAsync), _ => !IsBusy);
+            CompareFourProfilesCommand = new RelayCommand(_ => ExecuteSafeAsync(CompareFourProfilesAsync), _ => !IsBusy);
             SaveCommand = new RelayCommand(_ => Save(), _ => !IsBusy);
-            CancelCommand = new RelayCommand(_ => CloseRequested?.Invoke(this, false));
+            CancelCommand = new RelayCommand(_ =>
+            {
+                CancelPendingTest();
+                CloseRequested?.Invoke(this, false);
+            });
             ToggleApiKeyVisibilityCommand = new RelayCommand(_ => IsApiKeyVisible = !IsApiKeyVisible);
             ResetPromptCommand = new RelayCommand(_ => ResetPromptToDefault());
             SwapLanguagesCommand = new RelayCommand(_ => SwapLanguages());
-            SetUiLanguageCommand = new RelayCommand(param => UiLanguage = param as string);
             Validate();
         }
 
@@ -200,13 +229,38 @@ namespace TradosLlmProvider.UI
 
         public RelayCommand SwapLanguagesCommand { get; }
 
-        public RelayCommand SetUiLanguageCommand { get; }
-
         public ProviderSettings ResultSettings { get; private set; }
 
         public string ResultApiKey { get; private set; }
 
-        public bool IsBusy => IsTesting || IsRunningProfileTest;
+        public bool IsCredentialPrompt { get; }
+
+        public bool IsBusy => IsTesting || IsRunningProfileTest || IsImportingGlossary;
+
+        public bool IsNotBusy => !IsBusy;
+
+        public bool IsProviderSelectionEnabled => !IsBusy && !IsCredentialPrompt;
+
+        public bool IsEndpointEditable => !IsCredentialPrompt;
+
+        public bool IsFullSettingsMode => !IsCredentialPrompt;
+
+        public bool CanEditNonCredentialFields => !IsBusy && !IsCredentialPrompt;
+
+        public bool IsImportingGlossary
+        {
+            get => _isImportingGlossary;
+            private set
+            {
+                if (SetField(ref _isImportingGlossary, value))
+                {
+                    OnPropertyChanged(nameof(IsBusy));
+                    OnPropertyChanged(nameof(IsNotBusy));
+                    OnPropertyChanged(nameof(IsProviderSelectionEnabled));
+                    RaiseBusyCommandsChanged();
+                }
+            }
+        }
 
         public string UiLanguage
         {
@@ -219,10 +273,44 @@ namespace TradosLlmProvider.UI
                     return;
                 }
 
+                var previousDefaultTestInput = PromptPresetCatalog.GetStaticExampleSource(_uiLanguage);
                 _uiLanguage = normalized;
+                if (string.Equals(_profileTestInput, previousDefaultTestInput, StringComparison.Ordinal))
+                {
+                    _profileTestInput = PromptPresetCatalog.GetStaticExampleSource(_uiLanguage);
+                }
+
                 RefreshLanguageOptions();
                 RefreshPromptPresets();
                 RefreshStaticProfileExamples();
+                TestResultMessage = string.Empty;
+                OnPropertyChanged(nameof(HasTestResult));
+                ProfileTestErrorMessage = string.Empty;
+                GlossaryImportMessage = string.Empty;
+                if (!string.IsNullOrEmpty(_activeProfileTestHeader) && _lastActiveProfileTestPair != null)
+                {
+                    ActiveProfileTestHeader = UiLocalization.Format(
+                        _uiLanguage,
+                        "ProfileTestActiveResultHeader",
+                        _lastActiveProfileTestPair.SourceLanguage,
+                        _lastActiveProfileTestPair.TargetLanguage);
+                }
+
+                if (!string.IsNullOrEmpty(_profileComparisonHeader) && _lastProfileComparisonPair != null)
+                {
+                    ProfileComparisonHeader = UiLocalization.Format(
+                        _uiLanguage,
+                        "ProfileTestCompareResultHeader",
+                        _lastProfileComparisonPair.SourceLanguage,
+                        _lastProfileComparisonPair.TargetLanguage);
+                    for (var i = 0; i < ProfileComparisonResults.Count && i < _lastProfileComparisonNameKeys.Count; i++)
+                    {
+                        ProfileComparisonResults[i] = new ProfileComparisonItem(
+                            L(_lastProfileComparisonNameKeys[i]),
+                            ProfileComparisonResults[i].OutputText);
+                    }
+                }
+
                 Validate();
                 OnPropertyChanged(string.Empty);
             }
@@ -329,14 +417,24 @@ namespace TradosLlmProvider.UI
                     return;
                 }
 
-                _providerApiKeys[_providerKind] = _apiKey ?? string.Empty;
+                _providerApiKeys[GetApiKeySlotKey(_providerKind, _endpoint)] = _apiKey ?? string.Empty;
                 _providerKind = value;
                 OnPropertyChanged(nameof(ProviderKind));
-                _apiKey = LoadProviderApiKey(value);
+                _isSwitchingProvider = true;
+                try
+                {
+                    RefreshProviderPresentation(true);
+                }
+                finally
+                {
+                    _isSwitchingProvider = false;
+                }
+
+                _apiKey = LoadProviderApiKey(value, _endpoint);
                 OnPropertyChanged(nameof(ApiKey));
-                RefreshProviderPresentation(true);
                 OnPropertyChanged(nameof(RequiresApiKey));
                 OnPropertyChanged(nameof(SupportsThinkingToggle));
+                OnPropertyChanged(nameof(SupportsTemperature));
                 OnPropertyChanged(nameof(ProviderDisplayName));
                 OnPropertyChanged(nameof(PrivacyNotice));
                 Validate();
@@ -345,9 +443,13 @@ namespace TradosLlmProvider.UI
 
         public bool RequiresApiKey => LlmProviderDefaults.For(ProviderKind).RequiresApiKey;
 
+        public bool ApiKeyHasError => !string.IsNullOrWhiteSpace(this["ApiKey"]);
+
         public bool SupportsThinkingToggle => LlmProviderDefaults.For(ProviderKind).SupportsThinkingToggle;
 
-        public string ProviderDisplayName => LlmProviderDefaults.For(ProviderKind).DisplayName;
+        public bool SupportsTemperature => LlmProviderDefaults.For(ProviderKind).SupportsTemperature;
+
+        public string ProviderDisplayName => LlmProviderDefaults.GetDisplayName(ProviderKind, _uiLanguage);
 
         public string AutoLanguageDisplayText => L("AutoLanguageOption");
 
@@ -363,11 +465,13 @@ namespace TradosLlmProvider.UI
         public string ApiKeyOptionalHint => L("ApiKeyOptionalHint");
         public string LabelApiKey => L("LabelApiKey");
         public string ToggleApiKeyButtonText => IsApiKeyVisible ? L("ButtonHide") : L("ButtonShow");
+        public string ToggleApiKeyAccessibleName => L(IsApiKeyVisible ? "ToggleApiKeyAccessibleNameHide" : "ToggleApiKeyAccessibleNameShow");
         public string CardConnectionHeader => L("CardConnection");
         public string LabelModel => L("LabelModel");
         public string LabelBaseUrl => L("LabelBaseUrl");
         public string CardParametersHeader => L("CardParameters");
         public string LabelTemperature => L("LabelTemperature");
+        public string TemperatureUnsupportedHint => L("TemperatureUnsupportedHint");
         public string LabelMaxTokens => L("LabelMaxTokens");
         public string LabelTimeout => L("LabelTimeout");
         public string CheckDisableThinkingText => L("CheckDisableThinking");
@@ -375,6 +479,7 @@ namespace TradosLlmProvider.UI
         public string LabelSourceLanguage => L("LabelSourceLanguage");
         public string LabelTargetLanguage => L("LabelTargetLanguage");
         public string ButtonSwapLanguagesText => L("ButtonSwapLanguages");
+        public string SwapLanguagesAccessibleName => L("SwapLanguagesAccessibleName");
         public string LanguagesHint => L("LanguagesHint");
         public string CardPromptHeader => L("CardPrompt");
         public string LabelPromptPreset => L("LabelPromptPreset");
@@ -421,6 +526,7 @@ namespace TradosLlmProvider.UI
                 if (SetField(ref _isApiKeyVisible, value))
                 {
                     OnPropertyChanged(nameof(ToggleApiKeyButtonText));
+                    OnPropertyChanged(nameof(ToggleApiKeyAccessibleName));
                 }
             }
         }
@@ -442,8 +548,22 @@ namespace TradosLlmProvider.UI
             get => _endpoint;
             set
             {
+                var previousSlotKey = !_isSwitchingProvider && _providerKind == LlmProviderKind.Custom
+                    ? GetApiKeySlotKey(_providerKind, _endpoint)
+                    : null;
                 if (SetField(ref _endpoint, value))
                 {
+                    if (!_isSwitchingProvider && _providerKind == LlmProviderKind.Custom)
+                    {
+                        var nextSlotKey = GetApiKeySlotKey(_providerKind, _endpoint);
+                        if (!string.Equals(previousSlotKey, nextSlotKey, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _providerApiKeys[previousSlotKey] = _apiKey ?? string.Empty;
+                            _apiKey = LoadProviderApiKey(_providerKind, _endpoint);
+                            OnPropertyChanged(nameof(ApiKey));
+                        }
+                    }
+
                     Validate();
                 }
             }
@@ -518,6 +638,8 @@ namespace TradosLlmProvider.UI
                 if (SetField(ref _isRunningProfileTest, value))
                 {
                     OnPropertyChanged(nameof(IsBusy));
+                    OnPropertyChanged(nameof(IsNotBusy));
+                    OnPropertyChanged(nameof(IsProviderSelectionEnabled));
                     RaiseBusyCommandsChanged();
                 }
             }
@@ -574,7 +696,13 @@ namespace TradosLlmProvider.UI
         public bool EnableBatch
         {
             get => _enableBatch;
-            set => SetField(ref _enableBatch, value);
+            set
+            {
+                if (SetField(ref _enableBatch, value))
+                {
+                    Validate();
+                }
+            }
         }
 
         public string BatchSizeText
@@ -609,6 +737,8 @@ namespace TradosLlmProvider.UI
                 if (SetField(ref _isTesting, value))
                 {
                     OnPropertyChanged(nameof(IsBusy));
+                    OnPropertyChanged(nameof(IsNotBusy));
+                    OnPropertyChanged(nameof(IsProviderSelectionEnabled));
                     RaiseBusyCommandsChanged();
                 }
             }
@@ -640,9 +770,12 @@ namespace TradosLlmProvider.UI
                 }
 
                 var firstError = _errors.Values.First();
-                return _errors.Count == 1
+                var summary = _errors.Count == 1
                     ? UiLocalization.Format(_uiLanguage, "ValidationSummarySingle", firstError)
                     : UiLocalization.Format(_uiLanguage, "ValidationSummaryMultiple", _errors.Count, firstError);
+                return _hasAttemptedSave
+                    ? L("ValidationFixBeforeSave") + " " + summary
+                    : summary;
             }
         }
 
@@ -677,31 +810,85 @@ namespace TradosLlmProvider.UI
             }
             catch (Exception ex)
             {
-                GlossaryImportMessage = UiLocalization.Format(_uiLanguage, "GlossaryImportFailed", ex.Message);
+                GlossaryImportMessage = UiLocalization.Format(_uiLanguage, "GlossaryImportFailed", ErrorSanitizer.Sanitize(ex.Message, ApiKey));
             }
         }
 
-        public void ImportGlossaryFromContent(string content)
+        public async Task ImportGlossaryFromFileAsync(string filePath)
         {
-            var terms = GlossaryFileParser.ParseContent(content);
-            ApplyImportedGlossaryTerms(terms);
+            if (IsBusy)
+            {
+                return;
+            }
+
+            IsImportingGlossary = true;
+            try
+            {
+                var terms = await Task.Run(() => GlossaryFileParser.ParseFile(filePath));
+                ApplyImportedGlossaryTerms(terms);
+            }
+            catch (Exception ex)
+            {
+                GlossaryImportMessage = UiLocalization.Format(_uiLanguage, "GlossaryImportFailed", ErrorSanitizer.Sanitize(ex.Message, ApiKey));
+            }
+            finally
+            {
+                IsImportingGlossary = false;
+            }
         }
 
         public static TestConnectionPair ResolveTestConnectionPair(ProviderSettings settings)
         {
             var current = settings ?? new ProviderSettings();
+            var isEnglishUi = ProviderSettings.NormalizeUiLanguage(current.UiLanguage) == ProviderSettings.EnglishUiLanguage;
             var sourceOverride = ProviderSettings.NormalizeLanguageOverride(current.SourceLanguageOverride);
             var targetOverride = ProviderSettings.NormalizeLanguageOverride(current.TargetLanguageOverride);
 
-            var source = sourceOverride.Length > 0
-                ? sourceOverride
-                : (string.Equals(targetOverride, "English", StringComparison.OrdinalIgnoreCase) ? "Turkish" : "English");
+            string source;
+            string target;
+            if (sourceOverride.Length > 0 && targetOverride.Length > 0)
+            {
+                source = sourceOverride;
+                target = targetOverride;
+            }
+            else if (sourceOverride.Length == 0 && targetOverride.Length == 0)
+            {
+                if (isEnglishUi)
+                {
+                    source = "Turkish";
+                    target = "English";
+                }
+                else
+                {
+                    source = "English";
+                    target = "Turkish";
+                }
+            }
+            else if (sourceOverride.Length == 0)
+            {
+                source = TranslationPipeline.AreSameLanguage(targetOverride, "English")
+                    ? "Turkish"
+                    : "English";
+                target = targetOverride;
+            }
+            else
+            {
+                source = sourceOverride;
+                if (isEnglishUi)
+                {
+                    target = TranslationPipeline.AreSameLanguage(sourceOverride, "English")
+                        ? "Turkish"
+                        : "English";
+                }
+                else
+                {
+                    target = TranslationPipeline.AreSameLanguage(sourceOverride, "Turkish")
+                        ? "English"
+                        : "Turkish";
+                }
+            }
 
-            var target = targetOverride.Length > 0
-                ? targetOverride
-                : (string.Equals(source, "Turkish", StringComparison.OrdinalIgnoreCase) ? "English" : "Turkish");
-
-            var sampleText = source.StartsWith("Turkish", StringComparison.OrdinalIgnoreCase) ? "Merhaba" : "Hello";
+            var sampleText = TranslationPipeline.AreSameLanguage(source, "Turkish") ? "Merhaba" : "Hello";
             return new TestConnectionPair(source, target, sampleText);
         }
 
@@ -709,7 +896,11 @@ namespace TradosLlmProvider.UI
         {
             int.TryParse(MaxTokensText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var maxTokens);
             int.TryParse(TimeoutSecondsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var timeout);
-            int.TryParse(BatchSizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var batchSize);
+            var parsedBatchSize = int.TryParse(BatchSizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var batchSize);
+            if (!EnableBatch && (!parsedBatchSize || batchSize < 2 || batchSize > 50))
+            {
+                batchSize = 5;
+            }
             int.TryParse(ContextSegmentCountText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var contextCount);
 
             return new ProviderSettings
@@ -735,8 +926,13 @@ namespace TradosLlmProvider.UI
 
         public async Task TestConnectionAsync()
         {
+            if (IsBusy)
+            {
+                return;
+            }
+
             Validate();
-            if (_errors.ContainsKey("ApiKey") || _errors.ContainsKey("Endpoint") || _errors.ContainsKey("Model"))
+            if (HasInvalidConnectionFields())
             {
                 SelectedTabIndex = ConnectionTabIndex;
                 TestSucceeded = false;
@@ -750,13 +946,21 @@ namespace TradosLlmProvider.UI
             TestResultMessage = L("TestInProgress");
             OnPropertyChanged(nameof(HasTestResult));
 
+            var testedProvider = ProviderKind;
+            var endpointForError = (Endpoint ?? string.Empty).Trim();
+            var testedApiKey = (ApiKey ?? string.Empty).Trim();
+            CancellationTokenSource cancellation = null;
             try
             {
+                cancellation = BeginTestCancellation();
+                var cancellationToken = cancellation.Token;
                 var settings = BuildSettings();
+                testedProvider = settings.Provider;
+                endpointForError = settings.Endpoint;
                 settings.TimeoutSeconds = Math.Max(5, Math.Min(settings.TimeoutSeconds, 60));
-                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, 1), 32);
+                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, 16), 32);
 
-                using (var client = _clientFactory(settings, (ApiKey ?? string.Empty).Trim()))
+                using (var client = _clientFactory(settings, testedApiKey))
                 {
                     var request = new ChatTranslationRequest
                     {
@@ -766,33 +970,25 @@ namespace TradosLlmProvider.UI
                         SystemPrompt = "Reply with OK only."
                     };
 
-                    var response = await Task.Run(() => client.TranslateAsync(request, CancellationToken.None));
+                    var response = await Task.Run(() => client.TranslateAsync(request, cancellationToken));
                     TestSucceeded = true;
                     var reportedModel = string.IsNullOrWhiteSpace(response?.Model) ? settings.Model : response.Model;
+                    var testedDisplayName = LlmProviderDefaults.GetDisplayName(testedProvider, _uiLanguage);
                     TestResultMessage = UiLocalization.Format(
                         _uiLanguage,
                         "TestSuccess",
-                        ProviderDisplayName,
+                        testedDisplayName,
                         reportedModel);
                 }
-            }
-            catch (HttpRequestException ex)
-            {
-                TestSucceeded = false;
-                TestResultMessage = ProviderErrorDescriber.Describe(ProviderKind, ex.Message, _uiLanguage);
-            }
-            catch (TimeoutException)
-            {
-                TestSucceeded = false;
-                TestResultMessage = L("TestTimeout");
             }
             catch (Exception ex)
             {
                 TestSucceeded = false;
-                TestResultMessage = UiLocalization.Format(_uiLanguage, "TestUnexpectedError", ex.Message);
+                TestResultMessage = FormatTestException(ex, testedProvider, endpointForError, testedApiKey);
             }
             finally
             {
+                EndTestCancellation(cancellation);
                 IsTesting = false;
                 OnPropertyChanged(nameof(HasTestResult));
             }
@@ -800,6 +996,11 @@ namespace TradosLlmProvider.UI
 
         public async Task TestActiveProfileAsync()
         {
+            if (IsBusy)
+            {
+                return;
+            }
+
             Validate();
             ProfileTestErrorMessage = string.Empty;
             ProfileTestStatusMessage = string.Empty;
@@ -811,7 +1012,7 @@ namespace TradosLlmProvider.UI
                 return;
             }
 
-            if (_errors.ContainsKey("ApiKey") || _errors.ContainsKey("Endpoint") || _errors.ContainsKey("Model"))
+            if (HasInvalidConnectionFields())
             {
                 ProfileTestErrorMessage = L("ProfileTestInvalidConnection");
                 return;
@@ -824,10 +1025,13 @@ namespace TradosLlmProvider.UI
             }
 
             var settings = BuildSettings();
+            var testedProvider = settings.Provider;
+            var testedApiKey = (ApiKey ?? string.Empty).Trim();
             var pair = ResolveTestConnectionPair(settings);
-            var glossary = GlossaryFormatter.FormatForText(GlossaryFormatter.Parse(settings.GlossaryText), input);
+            var glossary = GlossaryFormatter.FormatForText(GlossaryFormatter.Parse(settings.GlossaryText), input, pair.SourceLanguage);
 
             IsRunningProfileTest = true;
+            _lastActiveProfileTestPair = null;
             ActiveProfileTestHeader = string.Empty;
             ActiveProfileTestResult = string.Empty;
             ProfileTestStatusMessage = UiLocalization.Format(
@@ -836,12 +1040,15 @@ namespace TradosLlmProvider.UI
                 pair.SourceLanguage,
                 pair.TargetLanguage);
 
+            CancellationTokenSource cancellation = null;
             try
             {
+                cancellation = BeginTestCancellation();
+                var cancellationToken = cancellation.Token;
                 settings.TimeoutSeconds = Math.Max(5, Math.Min(settings.TimeoutSeconds, 60));
-                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, 1), 512);
+                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, settings.Provider == LlmProviderKind.OpenAI ? 16 : 1), 512);
 
-                using (var client = _clientFactory(settings, (ApiKey ?? string.Empty).Trim()))
+                using (var client = _clientFactory(settings, testedApiKey))
                 {
                     var request = new ChatTranslationRequest
                     {
@@ -851,29 +1058,23 @@ namespace TradosLlmProvider.UI
                         SystemPrompt = settings.BuildSystemPrompt(pair.SourceLanguage, pair.TargetLanguage, null, glossary)
                     };
 
-                    var response = await Task.Run(() => client.TranslateAsync(request, CancellationToken.None));
+                    var response = await Task.Run(() => client.TranslateAsync(request, cancellationToken));
+                    _lastActiveProfileTestPair = pair;
                     ActiveProfileTestHeader = UiLocalization.Format(
                         _uiLanguage,
                         "ProfileTestActiveResultHeader",
                         pair.SourceLanguage,
                         pair.TargetLanguage);
-                    ActiveProfileTestResult = TranslationOutputCleaner.Clean(response?.TranslatedText);
+                    ActiveProfileTestResult = TranslationOutputCleaner.Clean(response?.TranslatedText, input);
                 }
-            }
-            catch (HttpRequestException ex)
-            {
-                ProfileTestErrorMessage = ProviderErrorDescriber.Describe(ProviderKind, ex.Message, _uiLanguage);
-            }
-            catch (TimeoutException)
-            {
-                ProfileTestErrorMessage = L("TestTimeout");
             }
             catch (Exception ex)
             {
-                ProfileTestErrorMessage = UiLocalization.Format(_uiLanguage, "TestUnexpectedError", ex.Message);
+                ProfileTestErrorMessage = FormatTestException(ex, testedProvider, settings.Endpoint, testedApiKey);
             }
             finally
             {
+                EndTestCancellation(cancellation);
                 ProfileTestStatusMessage = string.Empty;
                 IsRunningProfileTest = false;
             }
@@ -881,6 +1082,11 @@ namespace TradosLlmProvider.UI
 
         public async Task CompareFourProfilesAsync()
         {
+            if (IsBusy)
+            {
+                return;
+            }
+
             Validate();
             ProfileTestErrorMessage = string.Empty;
             ProfileTestStatusMessage = string.Empty;
@@ -892,27 +1098,34 @@ namespace TradosLlmProvider.UI
                 return;
             }
 
-            if (_errors.ContainsKey("ApiKey") || _errors.ContainsKey("Endpoint") || _errors.ContainsKey("Model"))
+            if (HasInvalidConnectionFields())
             {
                 ProfileTestErrorMessage = L("ProfileTestInvalidConnection");
                 return;
             }
 
             var settings = BuildSettings();
+            var testedProvider = settings.Provider;
+            var testedApiKey = (ApiKey ?? string.Empty).Trim();
             var pair = ResolveTestConnectionPair(settings);
-            var glossary = GlossaryFormatter.FormatForText(GlossaryFormatter.Parse(settings.GlossaryText), input);
+            var glossary = GlossaryFormatter.FormatForText(GlossaryFormatter.Parse(settings.GlossaryText), input, pair.SourceLanguage);
             var profiles = PromptPresetCatalog.ComparisonProfiles;
 
             IsRunningProfileTest = true;
+            _lastProfileComparisonPair = null;
+            _lastProfileComparisonNameKeys.Clear();
             ProfileComparisonResults.Clear();
             ProfileComparisonHeader = string.Empty;
 
+            CancellationTokenSource cancellation = null;
             try
             {
+                cancellation = BeginTestCancellation();
+                var cancellationToken = cancellation.Token;
                 settings.TimeoutSeconds = Math.Max(5, Math.Min(settings.TimeoutSeconds, 60));
-                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, 1), 512);
+                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, settings.Provider == LlmProviderKind.OpenAI ? 16 : 1), 512);
 
-                using (var client = _clientFactory(settings, (ApiKey ?? string.Empty).Trim()))
+                using (var client = _clientFactory(settings, testedApiKey))
                 {
                     for (var i = 0; i < profiles.Count; i++)
                     {
@@ -932,39 +1145,157 @@ namespace TradosLlmProvider.UI
                             SystemPrompt = settings.BuildSystemPrompt(pair.SourceLanguage, pair.TargetLanguage, null, glossary)
                         };
 
-                        var response = await Task.Run(() => client.TranslateAsync(request, CancellationToken.None));
-                        var cleaned = TranslationOutputCleaner.Clean(response?.TranslatedText);
+                        var response = await Task.Run(() => client.TranslateAsync(request, cancellationToken));
+                        var cleaned = TranslationOutputCleaner.Clean(response?.TranslatedText, input);
+                        if (_lastProfileComparisonPair == null)
+                        {
+                            _lastProfileComparisonPair = pair;
+                            ProfileComparisonHeader = UiLocalization.Format(
+                                _uiLanguage,
+                                "ProfileTestCompareResultHeader",
+                                pair.SourceLanguage,
+                                pair.TargetLanguage);
+                        }
+
+                        _lastProfileComparisonNameKeys.Add(profile.NameKey);
                         ProfileComparisonResults.Add(new ProfileComparisonItem(L(profile.NameKey), cleaned));
                     }
-
-                    ProfileComparisonHeader = UiLocalization.Format(
-                        _uiLanguage,
-                        "ProfileTestCompareResultHeader",
-                        pair.SourceLanguage,
-                        pair.TargetLanguage);
                 }
-            }
-            catch (HttpRequestException ex)
-            {
-                ProfileTestErrorMessage = ProviderErrorDescriber.Describe(ProviderKind, ex.Message, _uiLanguage);
-            }
-            catch (TimeoutException)
-            {
-                ProfileTestErrorMessage = L("TestTimeout");
             }
             catch (Exception ex)
             {
-                ProfileTestErrorMessage = UiLocalization.Format(_uiLanguage, "TestUnexpectedError", ex.Message);
+                ProfileTestErrorMessage = FormatTestException(ex, testedProvider, settings.Endpoint, testedApiKey);
             }
             finally
             {
+                EndTestCancellation(cancellation);
                 ProfileTestStatusMessage = string.Empty;
                 IsRunningProfileTest = false;
             }
         }
 
+        public void CancelPendingTest()
+        {
+            CancellationTokenSource active;
+            lock (_testCancellationSync)
+            {
+                active = _testCancellation;
+            }
+
+            if (active != null)
+            {
+                try
+                {
+                    active.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+        }
+
+        private bool HasInvalidConnectionFields()
+        {
+            return _errors.ContainsKey("ApiKey") ||
+                _errors.ContainsKey("Endpoint") ||
+                _errors.ContainsKey("Model") ||
+                _errors.ContainsKey("MaxTokens") ||
+                _errors.ContainsKey("TimeoutSeconds") ||
+                _errors.ContainsKey("Temperature");
+        }
+
+        private string FormatTestException(Exception ex, LlmProviderKind provider, string endpoint, string apiKey)
+        {
+            if (ex is HttpRequestException)
+            {
+                return ProviderErrorDescriber.Describe(provider, ex.Message, _uiLanguage, endpoint, apiKey);
+            }
+
+            if (ex is TimeoutException)
+            {
+                return L("TestTimeout");
+            }
+
+            if (ex is OperationCanceledException)
+            {
+                return string.Empty;
+            }
+
+            if (ex is InvalidOperationException &&
+                ProviderErrorDescriber.TryDescribeNonHttpError(provider, ex.Message, _uiLanguage, apiKey, out var protocolError))
+            {
+                return protocolError;
+            }
+
+            var sanitized = ErrorSanitizer.Sanitize(ex.Message, apiKey);
+            return UiLocalization.Format(_uiLanguage, "TestUnexpectedError", sanitized);
+        }
+
+        private async void ExecuteSafeAsync(Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.WriteLine(
+                    "TradosLlmProvider SettingsViewModel command failed: " +
+                    ex.GetType().Name + ": " + ErrorSanitizer.Sanitize(ex.Message, ApiKey));
+            }
+        }
+
+        private CancellationTokenSource BeginTestCancellation()
+        {
+            var next = new CancellationTokenSource();
+            CancellationTokenSource previous;
+            lock (_testCancellationSync)
+            {
+                previous = _testCancellation;
+                _testCancellation = next;
+            }
+
+            if (previous != null)
+            {
+                try
+                {
+                    previous.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+
+            return next;
+        }
+
+        private void EndTestCancellation(CancellationTokenSource cts)
+        {
+            if (cts == null)
+            {
+                return;
+            }
+
+            lock (_testCancellationSync)
+            {
+                if (ReferenceEquals(_testCancellation, cts))
+                {
+                    _testCancellation = null;
+                }
+            }
+
+            try
+            {
+                cts.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
         private void RaiseBusyCommandsChanged()
         {
+            OnPropertyChanged(nameof(CanEditNonCredentialFields));
             TestConnectionCommand.RaiseCanExecuteChanged();
             TestActiveProfileCommand.RaiseCanExecuteChanged();
             CompareFourProfilesCommand.RaiseCanExecuteChanged();
@@ -1057,29 +1388,43 @@ namespace TradosLlmProvider.UI
 
             foreach (var pair in SettingsValidator.Validate(BuildSettings(), ApiKey, _uiLanguage))
             {
+                if (IsCredentialPrompt &&
+                    !string.Equals(pair.Key, "ApiKey", StringComparison.Ordinal) &&
+                    !string.Equals(pair.Key, "Endpoint", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
                 _errors[pair.Key] = pair.Value;
             }
 
-            if (!int.TryParse(MaxTokensText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            if (!IsCredentialPrompt)
             {
-                _errors["MaxTokens"] = L("ErrorMaxTokensInteger");
+                if (!int.TryParse(MaxTokensText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                {
+                    _errors["MaxTokens"] = L("ErrorMaxTokensInteger");
+                }
+
+                if (!int.TryParse(TimeoutSecondsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                {
+                    _errors["TimeoutSeconds"] = L("ErrorTimeoutInteger");
+                }
+
+                if (EnableBatch && !int.TryParse(BatchSizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                {
+                    _errors["BatchSize"] = L("ErrorBatchSizeInteger");
+                }
+
+                if (!int.TryParse(ContextSegmentCountText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var contextCount) ||
+                    contextCount < 0 || contextCount > 10)
+                {
+                    _errors["ContextSegmentCount"] = L("ErrorContextCountRange");
+                }
             }
 
-            if (!int.TryParse(TimeoutSecondsText, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            if (_errors.Count == 0)
             {
-                _errors["TimeoutSeconds"] = L("ErrorTimeoutInteger");
-            }
-
-            if (!int.TryParse(BatchSizeText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var batchSize) ||
-                batchSize < 2 || batchSize > 50)
-            {
-                _errors["BatchSize"] = L("ErrorBatchSizeInteger");
-            }
-
-            if (!int.TryParse(ContextSegmentCountText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var contextCount) ||
-                contextCount < 0 || contextCount > 10)
-            {
-                _errors["ContextSegmentCount"] = L("ErrorContextCountRange");
+                _hasAttemptedSave = false;
             }
 
             var changed = new HashSet<string>(previousKeys);
@@ -1089,6 +1434,7 @@ namespace TradosLlmProvider.UI
                 OnPropertyChanged(MapErrorKeyToProperty(key));
             }
 
+            OnPropertyChanged(nameof(ApiKeyHasError));
             OnPropertyChanged("Item[]");
             OnPropertyChanged(nameof(IsValid));
             OnPropertyChanged(nameof(ValidationSummary));
@@ -1096,12 +1442,7 @@ namespace TradosLlmProvider.UI
 
         private int FindFirstInvalidTabIndex()
         {
-            if (_errors.ContainsKey("ApiKey") ||
-                _errors.ContainsKey("Endpoint") ||
-                _errors.ContainsKey("Model") ||
-                _errors.ContainsKey("Temperature") ||
-                _errors.ContainsKey("MaxTokens") ||
-                _errors.ContainsKey("TimeoutSeconds"))
+            if (HasInvalidConnectionFields())
             {
                 return ConnectionTabIndex;
             }
@@ -1160,28 +1501,50 @@ namespace TradosLlmProvider.UI
             if (!IsValid)
             {
                 SelectedTabIndex = FindFirstInvalidTabIndex();
-                TestSucceeded = false;
-                TestResultMessage = L("ValidationFixBeforeSave");
-                OnPropertyChanged(nameof(HasTestResult));
+                _hasAttemptedSave = true;
+                OnPropertyChanged(nameof(ValidationSummary));
                 return;
             }
 
             ResultSettings = BuildSettings();
             ResultApiKey = (ApiKey ?? string.Empty).Trim();
-            PluginRuntimeState.ActiveUiLanguage = ResultSettings.UiLanguage;
+            if (!IsCredentialPrompt)
+            {
+                PluginRuntimeState.ActiveUiLanguage = ResultSettings.UiLanguage;
+            }
+
             CloseRequested?.Invoke(this, true);
         }
 
-        private string LoadProviderApiKey(LlmProviderKind provider)
+        private string LoadProviderApiKey(LlmProviderKind provider, string endpoint)
         {
-            if (_providerApiKeys.TryGetValue(provider, out var existing))
+            var slotKey = GetApiKeySlotKey(provider, endpoint);
+            if (_providerApiKeys.TryGetValue(slotKey, out var existing))
             {
                 return existing;
             }
 
-            var loaded = _apiKeyLoader != null ? _apiKeyLoader(provider) : string.Empty;
-            _providerApiKeys[provider] = loaded ?? string.Empty;
-            return _providerApiKeys[provider];
+            if (provider == LlmProviderKind.Custom &&
+                !ProviderSettings.IsAllowedEndpoint(LlmProviderKind.Custom, endpoint))
+            {
+                return string.Empty;
+            }
+
+            var loaded = _apiKeyLoader != null ? _apiKeyLoader(provider, endpoint) : string.Empty;
+            _providerApiKeys[slotKey] = loaded ?? string.Empty;
+            return _providerApiKeys[slotKey];
+        }
+
+        private static string GetApiKeySlotKey(LlmProviderKind provider, string endpoint)
+        {
+            if (provider != LlmProviderKind.Custom)
+            {
+                return provider.ToString();
+            }
+
+            return ProviderSettings.TryNormalizeEndpointOrigin(endpoint, out var origin)
+                ? "Custom|" + origin
+                : "Custom|invalid";
         }
 
         private void RefreshProviderPresentation(bool applyDefaults)

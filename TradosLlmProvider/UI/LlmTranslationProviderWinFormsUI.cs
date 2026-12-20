@@ -13,23 +13,28 @@ namespace TradosLlmProvider.UI
         Description = "Plugin_Description")]
     public sealed class LlmTranslationProviderWinFormsUI : ITranslationProviderWinFormsUI
     {
+        internal sealed class SettingsDialogResult
+        {
+            public bool Accepted { get; set; }
+            public ProviderSettings Settings { get; set; }
+            public string ApiKey { get; set; }
+        }
+
+        internal Func<IWin32Window, ProviderSettings, string, Func<LlmProviderKind, string, string>, bool, SettingsDialogResult> DialogRunner { get; set; }
+
         public LlmTranslationProviderWinFormsUI()
         {
         }
 
         public string TypeName => "Trados LLM Provider";
 
-        public string TypeDescription => "Translates segments using DeepSeek, OpenAI, Claude or a custom OpenAI-compatible API.";
+        public string TypeDescription => UiLocalization.Get(PluginRuntimeState.ActiveUiLanguage, "ProviderTypeDescription");
 
         public bool SupportsEditing => true;
 
         public bool SupportsTranslationProviderUri(Uri translationProviderUri)
         {
-            return translationProviderUri != null &&
-                   string.Equals(
-                       translationProviderUri.Scheme,
-                       ProviderSettings.UriScheme,
-                       StringComparison.OrdinalIgnoreCase);
+            return ProviderSettings.TryResolveProviderFromUri(translationProviderUri, out _);
         }
 
         public ITranslationProvider[] Browse(
@@ -39,19 +44,17 @@ namespace TradosLlmProvider.UI
         {
             var defaultSettings = new ProviderSettings();
             var uri = defaultSettings.ToUri();
-            var existingKey = DpapiSecretStore.LoadApiKey(uri, credentialStore);
+            var existingKey = DpapiSecretStore.LoadApiKey(uri, credentialStore, defaultSettings.Endpoint);
 
-            using (var form = new SettingsWindow(defaultSettings, existingKey, CreateApiKeyLoader(credentialStore)))
+            var result = RunSettingsDialog(owner, defaultSettings, existingKey, credentialStore, isCredentialPrompt: false);
+            if (result == null || !result.Accepted || result.Settings == null)
             {
-                if (form.ShowDialog(owner) != DialogResult.OK)
-                {
-                    return null;
-                }
-
-                DpapiSecretStore.SaveApiKey(form.Settings.ToUri(), credentialStore, form.ApiKey);
-                var provider = new LlmTranslationProvider(form.Settings, form.ApiKey);
-                return new ITranslationProvider[] { provider };
+                return null;
             }
+
+            DpapiSecretStore.SaveApiKey(result.Settings.ToUri(), credentialStore, result.ApiKey, result.Settings.Endpoint);
+            var provider = new LlmTranslationProvider(result.Settings, result.ApiKey, false, credentialStore);
+            return new ITranslationProvider[] { provider };
         }
 
         public bool Edit(
@@ -66,33 +69,35 @@ namespace TradosLlmProvider.UI
                 return false;
             }
 
-            var existingKey = !string.IsNullOrWhiteSpace(llmProvider.ApiKey)
-                ? llmProvider.ApiKey
-                : DpapiSecretStore.LoadApiKey(llmProvider.Uri, credentialStore);
+            var snapshot = llmProvider.GetSnapshot();
+            var existingKey = !string.IsNullOrWhiteSpace(snapshot.ApiKey)
+                ? snapshot.ApiKey
+                : DpapiSecretStore.LoadApiKey(snapshot.Settings.ToUri(), credentialStore, snapshot.Settings.Endpoint);
 
-            using (var form = new SettingsWindow(llmProvider.Settings, existingKey, CreateApiKeyLoader(credentialStore)))
+            var result = RunSettingsDialog(owner, snapshot.Settings, existingKey, credentialStore, isCredentialPrompt: false);
+            if (result == null || !result.Accepted || result.Settings == null)
             {
-                if (form.ShowDialog(owner) != DialogResult.OK)
-                {
-                    return false;
-                }
-
-                DpapiSecretStore.SaveApiKey(form.Settings.ToUri(), credentialStore, form.ApiKey);
-                llmProvider.UpdateConfiguration(form.Settings, form.ApiKey);
-                return true;
+                return false;
             }
+
+            DpapiSecretStore.SaveApiKey(result.Settings.ToUri(), credentialStore, result.ApiKey, result.Settings.Endpoint);
+            llmProvider.UpdateConfiguration(result.Settings, result.ApiKey);
+            return true;
         }
 
         public TranslationProviderDisplayInfo GetDisplayInfo(
             Uri translationProviderUri,
             string translationProviderState)
         {
-            var settings = ProviderSettings.DeserializeState(translationProviderState);
-            var providerName = LlmProviderDefaults.For(settings.Provider).DisplayName;
+            var settings = ProviderSettings.TryResolveProviderFromUri(translationProviderUri, out var expectedProvider)
+                ? ProviderSettings.DeserializeState(translationProviderState, expectedProvider)
+                : ProviderSettings.DeserializeState(translationProviderState);
+            var providerName = LlmProviderDefaults.GetDisplayName(settings.Provider, settings.UiLanguage);
+            var displayEndpoint = ProviderSettings.SanitizeEndpointForDisplayOrState(settings.Endpoint);
             return new TranslationProviderDisplayInfo
             {
                 Name = settings.BuildDisplayName(),
-                TooltipText = string.Format("{0} ({1}) - {2}", providerName, settings.Model, settings.Endpoint)
+                TooltipText = string.Format("{0} ({1}) - {2}", providerName, settings.Model, displayEndpoint)
             };
         }
 
@@ -102,27 +107,70 @@ namespace TradosLlmProvider.UI
             string translationProviderState,
             ITranslationProviderCredentialStore credentialStore)
         {
-            var settings = ProviderSettings.DeserializeState(translationProviderState);
-            var existingKey = DpapiSecretStore.LoadApiKey(translationProviderUri, credentialStore);
-
-            using (var form = new SettingsWindow(settings, existingKey, CreateApiKeyLoader(credentialStore)))
+            if (!ProviderSettings.TryResolveProviderFromUri(translationProviderUri, out var expectedProvider))
             {
-                if (form.ShowDialog(owner) != DialogResult.OK)
-                {
-                    return false;
-                }
+                return false;
+            }
 
-                DpapiSecretStore.SaveApiKey(form.Settings.ToUri(), credentialStore, form.ApiKey);
-                return true;
+            var settings = ProviderSettings.DeserializeState(translationProviderState, expectedProvider);
+            var existingKey = DpapiSecretStore.LoadApiKey(translationProviderUri, credentialStore, settings.Endpoint);
+
+            var result = RunSettingsDialog(owner, settings, existingKey, credentialStore, isCredentialPrompt: true);
+            if (result == null || !result.Accepted || result.Settings == null)
+            {
+                return false;
+            }
+
+            if (result.Settings.Provider != expectedProvider)
+            {
+                return false;
+            }
+
+            if (expectedProvider == LlmProviderKind.Custom &&
+                (!ProviderSettings.TryNormalizeEndpointOrigin(settings.Endpoint, out var expectedOrigin) ||
+                 !ProviderSettings.TryNormalizeEndpointOrigin(result.Settings.Endpoint, out var editedOrigin) ||
+                 !string.Equals(expectedOrigin, editedOrigin, StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            DpapiSecretStore.SaveApiKey(translationProviderUri, credentialStore, result.ApiKey, settings.Endpoint);
+            return true;
+        }
+
+        private SettingsDialogResult RunSettingsDialog(
+            IWin32Window owner,
+            ProviderSettings settings,
+            string existingKey,
+            ITranslationProviderCredentialStore credentialStore,
+            bool isCredentialPrompt)
+        {
+            var apiKeyLoader = CreateApiKeyLoader(credentialStore);
+            var runner = DialogRunner;
+            if (runner != null)
+            {
+                return runner(owner, settings, existingKey, apiKeyLoader, isCredentialPrompt);
+            }
+
+            using (var form = new SettingsWindow(settings, existingKey, apiKeyLoader, true, isCredentialPrompt))
+            {
+                return new SettingsDialogResult
+                {
+                    Accepted = form.ShowDialog(owner) == DialogResult.OK,
+                    Settings = form.Settings,
+                    ApiKey = form.ApiKey
+                };
             }
         }
 
-        private static Func<LlmProviderKind, string> CreateApiKeyLoader(ITranslationProviderCredentialStore credentialStore)
+        private static Func<LlmProviderKind, string, string> CreateApiKeyLoader(ITranslationProviderCredentialStore credentialStore)
         {
-            return kind =>
+            return (kind, endpoint) =>
             {
-                var uri = new Uri(ProviderSettings.UriScheme + "://" + LlmProviderDefaults.For(kind).UriHost);
-                return DpapiSecretStore.LoadApiKey(uri, credentialStore);
+                var defaults = LlmProviderDefaults.For(kind);
+                var uri = new Uri(ProviderSettings.UriScheme + "://" + defaults.UriHost);
+                var effectiveEndpoint = kind == LlmProviderKind.Custom ? endpoint : defaults.Endpoint;
+                return DpapiSecretStore.LoadApiKey(uri, credentialStore, effectiveEndpoint);
             };
         }
     }

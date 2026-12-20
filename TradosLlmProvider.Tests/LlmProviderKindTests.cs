@@ -7,12 +7,13 @@ namespace TradosLlmProvider.Tests
     public sealed class LlmProviderKindTests
     {
         [Theory]
-        [InlineData(LlmProviderKind.DeepSeek, "https://api.deepseek.com/chat/completions")]
-        [InlineData(LlmProviderKind.OpenAI, "https://api.openai.com/v1/responses")]
-        [InlineData(LlmProviderKind.Anthropic, "https://api.anthropic.com/v1/messages")]
-        [InlineData(LlmProviderKind.Custom, "http://localhost:1234/v1/chat/completions")]
-        public void DefaultsProvideEndpointPerProvider(LlmProviderKind kind, string expectedEndpoint)
+        [InlineData("DeepSeek", "https://api.deepseek.com/chat/completions")]
+        [InlineData("OpenAI", "https://api.openai.com/v1/responses")]
+        [InlineData("Anthropic", "https://api.anthropic.com/v1/messages")]
+        [InlineData("Custom", "http://localhost:1234/v1/chat/completions")]
+        public void DefaultsProvideEndpointPerProvider(string providerName, string expectedEndpoint)
         {
+            var kind = (LlmProviderKind)Enum.Parse(typeof(LlmProviderKind), providerName);
             var defaults = LlmProviderDefaults.For(kind);
 
             Assert.Equal(expectedEndpoint, defaults.Endpoint);
@@ -102,6 +103,23 @@ namespace TradosLlmProvider.Tests
             Assert.Equal(LlmProviderKind.OpenAI, restored.Provider);
             Assert.Equal("https://api.openai.com/v1/responses", restored.Endpoint);
             Assert.Equal("gpt-6.2-astra", restored.Model);
+        }
+
+        [Fact]
+        public void CustomProviderRejectsNonLoopbackHttpEndpoint()
+        {
+            var settings = new ProviderSettings
+            {
+                Provider = LlmProviderKind.Custom,
+                Endpoint = "http://192.168.1.50:1234/v1/chat/completions"
+            };
+
+            var errors = SettingsValidator.Validate(settings, string.Empty);
+
+            Assert.True(errors.ContainsKey("Endpoint"));
+            Assert.False(ProviderSettings.IsAllowedEndpoint(LlmProviderKind.Custom, settings.Endpoint));
+            Assert.True(ProviderSettings.IsAllowedEndpoint(LlmProviderKind.Custom, "https://custom.example.com/v1/chat/completions"));
+            Assert.True(ProviderSettings.IsAllowedEndpoint(LlmProviderKind.Custom, "http://127.0.0.1:11434/v1/chat/completions"));
         }
 
         [Fact]

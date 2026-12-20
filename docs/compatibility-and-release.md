@@ -10,9 +10,9 @@ Manifestte ürün sınırı `minversion="18.0"` olarak tutulur ve üst sınır y
 
 - Hedef framework: `.NET Framework 4.8`.
 - Hedef Studio SDK: Studio 18, yani Trados Studio 2024.
-- SDK referansları: `$(TRADOS_STUDIO18_DIR)` üzerinden alınır.
+- SDK referansları: öncelikle `$(TRADOS_STUDIO18_DIR)` üzerinden alınır; tanımlı değilse varsayılan `C:\Program Files (x86)\Trados\Trados Studio\Studio18` yoluna geri döner.
 - RWS DLL'leri pakete kopyalanmaz: proje dosyasında SDK referansları için `Copy Local = false` karşılığı `<Private>False</Private>` kullanılır.
-- Studio18 yolunu koda gömme: kod içinde `C:\Program Files (x86)\Trados\Trados Studio\Studio18` gibi sabit yol yoktur; build ortamı `TRADOS_STUDIO18_DIR` değişkenini kullanır.
+- Studio18 yolunu koda gömme: üretim C# kodunda sabit Studio18 yolu yoktur; proje dosyaları ve build betikleri `TRADOS_STUDIO18_DIR` ortam değişkenini varsayılan `C:\Program Files (x86)\Trados\Trados Studio\Studio18` yolunun üzerine yazmak için kullanır.
 - Paket içeriği: yalnızca `TradosLlmProvider.dll`, `TradosLlmProvider.plugin.xml` ve `TradosLlmProvider.plugin.resources` eklenir.
 - Üçüncü taraf JSON bağımlılığı: Newtonsoft.Json paketlenmez; üretim kodu `System.Web.Script.Serialization.JavaScriptSerializer` kullanır.
 
@@ -60,17 +60,18 @@ Bu sayede Studio 18 için mevcut katman korunur, yeni Studio runtime için yaln�
 
 ## Build komutları
 
-Normal debug build ve test:
-
-```powershell
-msbuild TradosLlmProvider.sln /restore /t:Rebuild /p:Configuration=Debug
-dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build --configuration Debug
-```
-
-Tek komutla build, test ve paket:
+Tam derleme, `.sdlplugin` paketleme ve test akışı (önerilen):
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Configuration Debug -RunTests
+```
+
+Manuel debug build ve test (temiz klonda `PackagingAndCompatibilityTests` için `TradosLlmProvider.sdlplugin` oluşması adına önce en az bir kez `.\BuildPlugin.ps1 -Configuration Debug` çalıştır):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Configuration Debug
+msbuild TradosLlmProvider.sln /restore /t:Rebuild /p:Configuration=Debug
+dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build --configuration Debug
 ```
 
 Tek komutla temiz kurulum:
@@ -100,16 +101,23 @@ Studio'nun açılışta paketi açabileceği yerler (Roaming ve Local profil diz
 %LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider
 ```
 
-API anahtarlarının DPAPI ile şifreli yerel kopyaları:
+API anahtarlarının ve Özel (Custom) endpoint yerel onay işaretçilerinin DPAPI ile şifreli yerel kopyaları:
 
 ```text
 %LOCALAPPDATA%\TradosLlmProvider\deepseek-apikey.dpapi
 %LOCALAPPDATA%\TradosLlmProvider\openai-apikey.dpapi
 %LOCALAPPDATA%\TradosLlmProvider\anthropic-apikey.dpapi
-%LOCALAPPDATA%\TradosLlmProvider\custom-apikey.dpapi
+%LOCALAPPDATA%\TradosLlmProvider\custom-<SHA256-origin-prefix>-apikey.dpapi
+%LOCALAPPDATA%\TradosLlmProvider\custom-<SHA256-origin-prefix>-trusted.dpapi
 ```
 
-Kaldırma komutu plugin paketini ve unpacked klasörlerini siler. API anahtarlarını silmez; kullanıcı isterse `%LOCALAPPDATA%\TradosLlmProvider` klasörünü ayrıca silebilir.
+Proje açılışında `.sdlproj` dosyasından yüklenen Özel (Custom) endpoint'ler için yerel köken (origin) onayı kontrol edilir; kullanıcı endpoint'i Ayarlar ekranında kaydettiğinde ilgili `custom-<SHA256-origin-prefix>-trusted.dpapi` dosyası otomatik olarak oluşturulur. Bu sayede güvenilmeyen proje dosyalarının segmentleri onaysız bir uç noktaya göndermesi engellenir.
+
+Kaldırma komutu plugin paketini ve unpacked klasörlerini siler. API anahtarlarını ve onay dosyalarını silmez; kullanıcı isterse `%LOCALAPPDATA%\TradosLlmProvider` klasörünü ve Studio kimlik bilgisi deposundaki (credential store) kayıtları ayrıca silebilir.
+
+### İlk açılış uyarısı ("Unsigned Trados Studio Plug-in Found")
+
+Eklenti RWS AppStore yerine doğrudan GitHub sürümünden dağıtıldığı için Trados Studio ilk açılışta *"Unsigned Trados Studio Plug-in Found"* uyarısını gösterir. Bu beklenen bir davranıştır; eklentinin yüklenmesi için **Yes** seçeneğiyle onaylanmalıdır. Assembly güçlü adla (`TradosLlmProvider.snk`) imzalıdır, ancak RWS AppStore paket imzası yalnızca AppStore dağıtım kanalında eklenir.
 
 ## Manuel test kontrol listesi
 
@@ -118,12 +126,12 @@ Kaldırma komutu plugin paketini ve unpacked klasörlerini siler. API anahtarlar
 - Trados Studio kapalı.
 - `BuildPlugin.ps1 -Configuration Debug -RunTests -CleanInstall` başarılı.
 - Paket `%APPDATA%\Trados\Trados Studio\18\Plugins\Packages` altında var.
-- Studio açıldığında hata vermiyor.
+- Studio ilk açılışta *"Unsigned Trados Studio Plug-in Found"* uyarısını gösterdiğinde **Yes** ile onaylanıyor ve hata vermeden açılıyor.
 - Eklenti, yüklü eklentiler listesinde görünüyor.
 
 ### Sağlayıcı ekleme
 
-- Project Settings > Language Pairs > Translation Memory and Automated Translation > Add akışında provider görünüyor.
+- Project Settings > Language Pairs > Translation Memory and Automated Translation > Use… akışında provider görünüyor.
 - Ayar penceresi açılıyor.
 - DeepSeek, OpenAI, Claude ve Özel seçenekleri aktif.
 - Sağlayıcı değişince endpoint ve model listesi değişiyor.
@@ -159,7 +167,7 @@ Kaldırma komutu plugin paketini ve unpacked klasörlerini siler. API anahtarlar
 - Glossary alanına `car=araba` ekle ve segmentte `car` geçen çeviriyi dene.
 - Batch açıkken tag'siz belgede pre-translate çalıştır.
 - Tag'li belgede batch otomatik tek segment moduna düşmeli.
-- Batch yanıt sayısı segment sayısıyla eşleşmezse hata anlaşılır olmalı.
+- Batch yanıt sayısı segment sayısıyla eşleşmezse pipeline batch'i hata vermeden otomatik olarak tek segment çevirisine geri dönmeli (fallback).
 
 ### Hata durumları
 

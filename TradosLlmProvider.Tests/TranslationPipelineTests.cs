@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Sdl.LanguagePlatform.Core;
 using TradosLlmProvider.Configuration;
 using TradosLlmProvider.DeepSeek;
 using TradosLlmProvider.Quality;
@@ -39,6 +41,11 @@ namespace TradosLlmProvider.Tests
     [Collection("PluginRuntimeState")]
     public sealed class TranslationPipelineTests
     {
+        static TranslationPipelineTests()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+        }
+
         private static ProviderSettings CreateSettings()
         {
             return new ProviderSettings
@@ -103,6 +110,46 @@ namespace TradosLlmProvider.Tests
             Assert.Equal(2, client.CallCount);
         }
 
+        [Theory]
+        [InlineData("en", "English")]
+        [InlineData("tr-TR", "Turkish")]
+        public async Task TranslateAsync_TreatsLanguageAliasesAsSameLanguage(string source, string target)
+        {
+            var client = new RecordingChatTranslationClient((request, call) => "Should not be called");
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            var result = await pipeline.TranslateAsync(
+                new SegmentTranslationRequest
+                {
+                    Elements = new[] { TaggedTextElement.FromText("Original") },
+                    SourceLanguage = source,
+                    TargetLanguage = target
+                },
+                CancellationToken.None);
+
+            Assert.Equal("Original", result[0].Text);
+            Assert.Equal(0, client.CallCount);
+        }
+
+        [Fact]
+        public async Task TranslateAsync_DoesNotTreatChineseScriptVariantsAsSameLanguage()
+        {
+            var client = new RecordingChatTranslationClient((request, call) => "軟件");
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            var result = await pipeline.TranslateAsync(
+                new SegmentTranslationRequest
+                {
+                    Elements = new[] { TaggedTextElement.FromText("软件") },
+                    SourceLanguage = "Chinese (Simplified)",
+                    TargetLanguage = "Chinese (Traditional)"
+                },
+                CancellationToken.None);
+
+            Assert.Equal("軟件", result[0].Text);
+            Assert.Equal(1, client.CallCount);
+        }
+
         [Fact]
         public async Task TranslateAsync_PutsMatchingGlossaryTermsIntoSystemPrompt()
         {
@@ -154,10 +201,14 @@ namespace TradosLlmProvider.Tests
 
             Assert.Equal(2, client.CallCount);
             Assert.Equal(2, result.Count);
+            Assert.Contains(TagRetryCoordinator.TagPreservationSystemInstruction, client.Requests[0].SystemPrompt);
+            Assert.Contains(TagRetryCoordinator.TagRetrySystemInstruction, client.Requests[1].SystemPrompt);
+            Assert.Equal("⟦TAG_0001⟧Hello", client.Requests[0].SourceText);
+            Assert.Equal("⟦TAG_0001⟧Hello", client.Requests[1].SourceText);
         }
 
         [Fact]
-        public async Task TranslateBatchAsync_SendsOneNumberedRequestAndReturnsEachTranslation()
+        public async Task TranslateBatchAsync_SendsJsonArrayRequestAndReturnsEachTranslation()
         {
             var client = new RecordingChatTranslationClient((request, call) =>
                 "{\"translations\":[\"Merhaba\",\"Günaydın\"]}");
@@ -170,8 +221,77 @@ namespace TradosLlmProvider.Tests
                 CancellationToken.None);
 
             Assert.Equal(1, client.CallCount);
-            Assert.Contains("1. Hello", client.Requests[0].SourceText);
+            Assert.Contains("[\"Hello\",\"Good morning\"]", client.Requests[0].SourceText);
             Assert.Equal(new[] { "Merhaba", "Günaydın" }, result);
+        }
+
+        [Fact]
+        public async Task TranslateBatchAsync_FencedJsonAndEmbeddedNumberedLines_ParseCleanly()
+        {
+            var client = new RecordingChatTranslationClient((request, call) =>
+                "```json\n{\"translations\":[\"Satır 1\\n2. Alt öğe\",\"İkinci segment\"]}\n```");
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            var result = await pipeline.TranslateBatchAsync(
+                new[] { "Line 1\n2. Sub-item", "Second segment" },
+                "English",
+                "Turkish",
+                CancellationToken.None);
+
+            Assert.Equal(1, client.CallCount);
+            Assert.Equal(new[] { "Satır 1\n2. Alt öğe", "İkinci segment" }, result);
+        }
+
+        [Fact]
+        public async Task TranslateBatchAsync_FallsBackPerSegmentWhenBatchCountMismatches()
+        {
+            var client = new RecordingChatTranslationClient((request, call) =>
+            {
+                if (call == 1)
+                {
+                    return "{\"translations\":[\"Sadece tek\"]}";
+                }
+
+                return request.SourceText == "Hello" ? "Merhaba" : "Günaydın";
+            });
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            var result = await pipeline.TranslateBatchAsync(
+                new[] { "Hello", "Good morning" },
+                "English",
+                "Turkish",
+                CancellationToken.None);
+
+            Assert.Equal(3, client.CallCount);
+            Assert.Equal(new[] { "Merhaba", "Günaydın" }, result);
+        }
+
+        [Fact]
+        public async Task TranslateBatchAsync_FallbackDoesNotPopulateCache()
+        {
+            var client = new RecordingChatTranslationClient((request, call) =>
+            {
+                if (call == 1)
+                {
+                    return "{\"translations\":[\"Sadece tek\"]}";
+                }
+
+                return request.SourceText == "Hello" ? "Merhaba" : "Günaydın";
+            });
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            await pipeline.TranslateBatchAsync(
+                new[] { "Hello", "Good morning" },
+                "English",
+                "Turkish",
+                CancellationToken.None);
+            var callsAfterBatch = client.CallCount;
+
+            await pipeline.TranslateAsync(
+                CreateRequest(TaggedTextElement.FromText("Hello")),
+                CancellationToken.None);
+
+            Assert.Equal(callsAfterBatch + 1, client.CallCount);
         }
 
         [Fact]
@@ -204,19 +324,22 @@ namespace TradosLlmProvider.Tests
         [Fact]
         public async Task TranslateAsync_DoesNotCacheEmptyTranslationResponse()
         {
-            var client = new RecordingChatTranslationClient((request, call) => call == 1 ? "   " : "Merhaba");
+            var returnEmpty = true;
+            var client = new RecordingChatTranslationClient((request, call) => returnEmpty ? "   " : "Merhaba");
             var cache = new TranslationMemoryCache(16);
             var pipeline = new TranslationPipeline(CreateSettings(), client, cache);
 
-            var first = await pipeline.TranslateAsync(
+            await Assert.ThrowsAsync<InvalidOperationException>(() => pipeline.TranslateAsync(
                 CreateRequest(TaggedTextElement.FromText("Hello")),
-                CancellationToken.None);
+                CancellationToken.None));
+            Assert.Equal(2, client.CallCount);
+
+            returnEmpty = false;
             var second = await pipeline.TranslateAsync(
                 CreateRequest(TaggedTextElement.FromText("Hello")),
                 CancellationToken.None);
 
-            Assert.Equal(2, client.CallCount);
-            Assert.Empty(first);
+            Assert.Equal(3, client.CallCount);
             Assert.Single(second);
             Assert.Equal("Merhaba", second[0].Text);
         }
@@ -308,7 +431,7 @@ namespace TradosLlmProvider.Tests
             try
             {
                 PluginRuntimeState.IsTranslationEnabled = true;
-                PluginRuntimeState.ConsumeCacheBypass();
+                PluginRuntimeState.ClearCacheBypass();
 
                 var first = await pipeline.TranslateAsync(
                     CreateRequest(TaggedTextElement.FromText("Hello")),
@@ -339,8 +462,94 @@ namespace TradosLlmProvider.Tests
             finally
             {
                 PluginRuntimeState.IsTranslationEnabled = true;
-                PluginRuntimeState.ConsumeCacheBypass();
+                PluginRuntimeState.ClearCacheBypass();
             }
+        }
+
+        [Fact]
+        public async Task TranslateAsync_CacheKeyDistinguishesStandaloneVsPairedTagTopology()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            await RunTagTopologyCacheTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task RunTagTopologyCacheTest()
+        {
+            var standalone1 = new Tag(TagType.Standalone, "s1", 1);
+            var standalone2 = new Tag(TagType.Standalone, "s2", 2);
+            var startTag = new Tag(TagType.Start, "b", 1);
+            var endTag = new Tag(TagType.End, "b", 1);
+
+            var client = new RecordingChatTranslationClient((request, call) =>
+                call == 1 ? "⟦TAG_0002⟧Merhaba⟦TAG_0001⟧" : "⟦TAG_0001⟧Merhaba⟦TAG_0002⟧");
+            var cache = new TranslationMemoryCache(16);
+            var pipeline = new TranslationPipeline(CreateSettings(), client, cache);
+
+            var standaloneResult = await pipeline.TranslateAsync(
+                CreateRequest(
+                    TaggedTextElement.FromTag(standalone1),
+                    TaggedTextElement.FromText("Hello"),
+                    TaggedTextElement.FromTag(standalone2)),
+                CancellationToken.None);
+
+            var pairedResult = await pipeline.TranslateAsync(
+                CreateRequest(
+                    TaggedTextElement.FromTag(startTag),
+                    TaggedTextElement.FromText("Hello"),
+                    TaggedTextElement.FromTag(endTag)),
+                CancellationToken.None);
+
+            Assert.Equal(2, client.CallCount);
+            Assert.Same(standalone2, standaloneResult[0].TagValue);
+            Assert.Same(standalone1, standaloneResult[2].TagValue);
+            Assert.Same(startTag, pairedResult[0].TagValue);
+            Assert.Equal("Merhaba", pairedResult[1].Text);
+            Assert.Same(endTag, pairedResult[2].TagValue);
+        }
+
+        [Fact]
+        public async Task TranslateBatchAsync_HonorsConfiguredPromptTemplate()
+        {
+            var settings = CreateSettings();
+            settings.PromptTemplate = "CUSTOM_MILITARY_TONE translate {sourceLang} to {targetLang}. Context: {context}. Glossary: {glossary}. Text: {text}";
+            var client = new RecordingChatTranslationClient((request, call) =>
+                "{\"translations\":[\"Merhaba\",\"Dünya\"]}");
+            var pipeline = new TranslationPipeline(settings, client, new TranslationMemoryCache(16));
+
+            var result = await pipeline.TranslateBatchAsync(
+                new[] { "Hello", "World" },
+                "English",
+                "Turkish",
+                CancellationToken.None);
+
+            Assert.Equal(1, client.CallCount);
+            Assert.Contains("CUSTOM_MILITARY_TONE", client.Requests[0].SystemPrompt);
+            Assert.Equal(new[] { "Merhaba", "Dünya" }, result);
+        }
+
+        [Fact]
+        public async Task TranslateBatchAsync_FallsBackPerSegmentWhenBatchItemIsEmptyOrWhitespace()
+        {
+            var client = new RecordingChatTranslationClient((request, call) =>
+            {
+                if (call == 1)
+                {
+                    return "{\"translations\":[\"Merhaba\",\"   \"]}";
+                }
+
+                return request.SourceText == "Hello" ? "Merhaba" : "Günaydın";
+            });
+            var pipeline = new TranslationPipeline(CreateSettings(), client, new TranslationMemoryCache(16));
+
+            var result = await pipeline.TranslateBatchAsync(
+                new[] { "Hello", "Good morning" },
+                "English",
+                "Turkish",
+                CancellationToken.None);
+
+            Assert.Equal(3, client.CallCount);
+            Assert.Equal(new[] { "Merhaba", "Günaydın" }, result);
         }
     }
 }

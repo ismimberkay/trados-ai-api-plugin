@@ -20,8 +20,9 @@ namespace TradosLlmProvider.Configuration
         public string Model { get; set; }
         public IReadOnlyList<string> SuggestedModels { get; set; }
         public bool RequiresApiKey { get; set; }
-        public bool RequiresHttps { get; set; }
         public bool SupportsThinkingToggle { get; set; }
+        public bool SupportsTemperature { get; set; } = true;
+        public int MinMaxTokens { get; set; } = 1;
     }
 
     public static class LlmProviderDefaults
@@ -35,8 +36,9 @@ namespace TradosLlmProvider.Configuration
             Model = "deepseek-flash",
             SuggestedModels = new[] { "deepseek-flash", "deepseek-v4-pro" },
             RequiresApiKey = true,
-            RequiresHttps = true,
-            SupportsThinkingToggle = true
+            SupportsThinkingToggle = true,
+            SupportsTemperature = true,
+            MinMaxTokens = 1
         };
 
         private static readonly LlmProviderDescriptor OpenAiDescriptor = new LlmProviderDescriptor
@@ -48,8 +50,9 @@ namespace TradosLlmProvider.Configuration
             Model = "gpt-6.2-astra",
             SuggestedModels = new[] { "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna" },
             RequiresApiKey = true,
-            RequiresHttps = true,
-            SupportsThinkingToggle = false
+            SupportsThinkingToggle = false,
+            SupportsTemperature = false,
+            MinMaxTokens = 16
         };
 
         private static readonly LlmProviderDescriptor AnthropicDescriptor = new LlmProviderDescriptor
@@ -61,21 +64,23 @@ namespace TradosLlmProvider.Configuration
             Model = "claude-sonnet-5-5",
             SuggestedModels = new[] { "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2" },
             RequiresApiKey = true,
-            RequiresHttps = true,
-            SupportsThinkingToggle = false
+            SupportsThinkingToggle = false,
+            SupportsTemperature = false,
+            MinMaxTokens = 1
         };
 
         private static readonly LlmProviderDescriptor CustomDescriptor = new LlmProviderDescriptor
         {
             Kind = LlmProviderKind.Custom,
-            DisplayName = "Özel (OpenAI uyumlu)",
+            DisplayName = LocalizationCatalog.Get(ProviderSettings.DefaultUiLanguage, "ProviderCustom"),
             UriHost = "custom",
             Endpoint = "http://localhost:1234/v1/chat/completions",
             Model = "local-model",
             SuggestedModels = new[] { "local-model" },
             RequiresApiKey = false,
-            RequiresHttps = false,
-            SupportsThinkingToggle = false
+            SupportsThinkingToggle = false,
+            SupportsTemperature = true,
+            MinMaxTokens = 1
         };
 
         public static IReadOnlyList<LlmProviderDescriptor> All { get; } = new[]
@@ -101,22 +106,14 @@ namespace TradosLlmProvider.Configuration
             }
         }
 
-        public static LlmProviderKind ParseKind(string value)
+        public static string GetDisplayName(LlmProviderKind kind, string uiLanguage)
         {
-            if (!string.IsNullOrWhiteSpace(value))
+            if (kind == LlmProviderKind.Custom)
             {
-                foreach (var descriptor in All)
-                {
-                    if (string.Equals(descriptor.Kind.ToString(), value.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(descriptor.UriHost, value.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(descriptor.DisplayName, value.Trim(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        return descriptor.Kind;
-                    }
-                }
+                return LocalizationCatalog.Get(uiLanguage, "ProviderCustom");
             }
 
-            return LlmProviderKind.DeepSeek;
+            return For(kind).DisplayName;
         }
     }
 }

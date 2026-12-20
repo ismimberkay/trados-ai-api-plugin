@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using TradosLlmProvider.Clients;
@@ -7,8 +8,15 @@ using Xunit;
 
 namespace TradosLlmProvider.Tests
 {
-    public sealed class LanguageAndLocalizationTests
+    [Collection("PluginRuntimeState")]
+    public sealed class LanguageAndLocalizationTests : IDisposable
     {
+        private readonly string _originalUiLanguage = PluginRuntimeState.ActiveUiLanguage;
+
+        public void Dispose()
+        {
+            PluginRuntimeState.ActiveUiLanguage = _originalUiLanguage;
+        }
         [Fact]
         public void DeserializeState_OlderJsonWithoutNewFields_UsesSafeDefaults()
         {
@@ -52,6 +60,15 @@ namespace TradosLlmProvider.Tests
         public void NormalizeLanguageOverride_MapsAutoLabelsToEmptyString(string input)
         {
             Assert.Equal(string.Empty, ProviderSettings.NormalizeLanguageOverride(input));
+        }
+
+        [Fact]
+        public void TurkishLocalizationUsesTurkishParameterTerms()
+        {
+            Assert.Equal("Sıcaklık", UiLocalization.Get("tr", "LabelTemperature"));
+            Assert.Equal("Maksimum Token", UiLocalization.Get("tr", "LabelMaxTokens"));
+            Assert.DoesNotContain("Temperature", UiLocalization.Get("tr", "ErrorTemperatureRange"));
+            Assert.DoesNotContain("Max Tokens", UiLocalization.Get("tr", "ErrorMaxTokensRange"));
         }
 
         [Fact]
@@ -211,6 +228,15 @@ namespace TradosLlmProvider.Tests
                 SourceLanguageOverride = "German"
             };
             Assert.Equal("Trados LLM Provider (Claude - Özel, DE ->)", trCustomWithSource.BuildDisplayName());
+
+            var enCustomProvider = new ProviderSettings
+            {
+                Provider = LlmProviderKind.Custom,
+                UiLanguage = "en",
+                PromptTemplate = technicalTemplate
+            };
+            Assert.DoesNotContain("Özel", enCustomProvider.BuildDisplayName());
+            Assert.Contains("Custom", enCustomProvider.BuildDisplayName());
         }
 
         [Fact]

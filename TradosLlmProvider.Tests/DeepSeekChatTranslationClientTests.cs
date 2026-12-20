@@ -25,7 +25,6 @@ namespace TradosLlmProvider.Tests
                     Content = new StringContent(responseJson, Encoding.UTF8, "application/json")
                 });
             });
-            var httpClient = new HttpClient(handler);
             var options = new DeepSeekClientOptions
             {
                 Endpoint = "https://api.deepseek.com/chat/completions",
@@ -36,6 +35,7 @@ namespace TradosLlmProvider.Tests
                 Temperature = 0.0
             };
 
+            using (var httpClient = new HttpClient(handler))
             using (var client = new DeepSeekChatTranslationClient(options, httpClient))
             {
                 var response = await client.TranslateAsync(
@@ -84,7 +84,6 @@ namespace TradosLlmProvider.Tests
                     Content = new StringContent(responseJson, Encoding.UTF8, "application/json")
                 });
             });
-            var httpClient = new HttpClient(handler);
             var options = new DeepSeekClientOptions
             {
                 Endpoint = "https://api.deepseek.com/chat/completions",
@@ -95,6 +94,7 @@ namespace TradosLlmProvider.Tests
                 Temperature = 0.0
             };
 
+            using (var httpClient = new HttpClient(handler))
             using (var client = new DeepSeekChatTranslationClient(options, httpClient))
             {
                 var exception = await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.TranslateAsync(
@@ -133,7 +133,6 @@ namespace TradosLlmProvider.Tests
                 response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
                 return response;
             });
-            var httpClient = new HttpClient(handler);
             var options = new DeepSeekClientOptions
             {
                 Endpoint = "https://api.deepseek.com/chat/completions",
@@ -144,6 +143,7 @@ namespace TradosLlmProvider.Tests
                 Temperature = 0.0
             };
 
+            using (var httpClient = new HttpClient(handler))
             using (var client = new DeepSeekChatTranslationClient(options, httpClient))
             {
                 var response = await client.TranslateAsync(
@@ -172,7 +172,8 @@ namespace TradosLlmProvider.Tests
                 MaxTokens = 4096
             };
 
-            using (var client = new DeepSeekChatTranslationClient(options, new HttpClient(handler)))
+            using (var httpClient = new HttpClient(handler))
+            using (var client = new DeepSeekChatTranslationClient(options, httpClient))
             {
                 await client.TranslateAsync(CreateRequest(), CancellationToken.None);
             }
@@ -191,7 +192,8 @@ namespace TradosLlmProvider.Tests
                 MaxRetries = 0
             };
 
-            using (var client = new DeepSeekChatTranslationClient(options, new HttpClient(handler)))
+            using (var httpClient = new HttpClient(handler))
+            using (var client = new DeepSeekChatTranslationClient(options, httpClient))
             {
                 await client.TranslateAsync(CreateRequest(), CancellationToken.None);
             }
@@ -213,7 +215,8 @@ namespace TradosLlmProvider.Tests
                 DisableThinking = false
             };
 
-            using (var client = new DeepSeekChatTranslationClient(options, new HttpClient(handler)))
+            using (var httpClient = new HttpClient(handler))
+            using (var client = new DeepSeekChatTranslationClient(options, httpClient))
             {
                 await client.TranslateAsync(CreateRequest(), CancellationToken.None);
             }

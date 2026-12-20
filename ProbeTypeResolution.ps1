@@ -11,13 +11,31 @@ if ([string]::IsNullOrWhiteSpace($StudioDir)) {
     $StudioDir = "C:\Program Files (x86)\Trados\Trados Studio\Studio18"
 }
 
-$pluginDir = Join-Path $env:APPDATA "Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider"
+$pluginRoots = @(
+    (Join-Path $env:APPDATA "Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider"),
+    (Join-Path $env:APPDATA "Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider"),
+    (Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider"),
+    (Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider"),
+    (Join-Path $env:ProgramData "Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider"),
+    (Join-Path $env:ProgramData "Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider"),
+    (Join-Path $env:APPDATA "Trados\Trados Studio\Studio18\Plugins\Unpacked\TradosLlmProvider"),
+    (Join-Path $env:APPDATA "Trados\Trados Studio\Studio18\Plugins\Unpacked\Trados LLM Provider"),
+    (Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\Studio18\Plugins\Unpacked\TradosLlmProvider"),
+    (Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\Studio18\Plugins\Unpacked\Trados LLM Provider"),
+    (Join-Path $env:ProgramData "Trados\Trados Studio\Studio18\Plugins\Unpacked\TradosLlmProvider"),
+    (Join-Path $env:ProgramData "Trados\Trados Studio\Studio18\Plugins\Unpacked\Trados LLM Provider")
+)
+$pluginDir = $pluginRoots | Where-Object { Test-Path -LiteralPath (Join-Path $_ "TradosLlmProvider.dll") } | Select-Object -First 1
+if ([string]::IsNullOrWhiteSpace($pluginDir)) {
+    $pluginDir = $pluginRoots[0]
+}
 $pluginDll = Join-Path $pluginDir "TradosLlmProvider.dll"
 $logDir = Join-Path $env:APPDATA "Trados\Trados Studio\Studio18\logs"
 
 Write-Host "=== Process info ==="
 Write-Host "Is64BitProcess: $([Environment]::Is64BitProcess)"
 Write-Host "StudioDir: $StudioDir"
+Write-Host "PluginDir: $pluginDir"
 Write-Host "PluginDir exists: $(Test-Path -LiteralPath $pluginDir)"
 
 Write-Host ""
@@ -28,15 +46,28 @@ if (Test-Path -LiteralPath $pluginDir) {
 
 if (-not (Test-Path -LiteralPath $pluginDll)) {
     Write-Host "PLUGIN DLL MISSING - stopping."
-    return
+    exit 1
 }
 
-$aqnFactory = "TradosLlmProvider.Provider.LlmTranslationProviderFactory, TradosLlmProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
-$aqnUi = "TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI, TradosLlmProvider, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+$dllIdentity = [Reflection.AssemblyName]::GetAssemblyName($pluginDll)
+$dllVersion = $dllIdentity.Version.ToString()
+$dllPktBytes = $dllIdentity.GetPublicKeyToken()
+$dllPkt = if ($dllPktBytes -and $dllPktBytes.Length -gt 0) { ($dllPktBytes | ForEach-Object { $_.ToString("x2") }) -join "" } else { "null" }
+
+$extensionTypeNames = @(
+    "TradosLlmProvider.Provider.LlmTranslationProviderFactory",
+    "TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI",
+    "TradosLlmProvider.UI.LlmEditorRibbonGroup",
+    "TradosLlmProvider.UI.ToggleLlmTranslationAction",
+    "TradosLlmProvider.UI.RetranslateActiveSegmentAction"
+)
+$extensionAqns = @($extensionTypeNames | ForEach-Object {
+    "$_, TradosLlmProvider, Version=$dllVersion, Culture=neutral, PublicKeyToken=$dllPkt"
+})
 
 Write-Host ""
 Write-Host "=== A) Type.GetType with assembly-qualified name, NO resolver (Studio-like worst case) ==="
-foreach ($aqn in @($aqnFactory, $aqnUi)) {
+foreach ($aqn in $extensionAqns) {
     try {
         $t = [Type]::GetType($aqn, $false)
         if ($t) { Write-Host "FOUND    $($t.FullName)" } else { Write-Host "NULL     $aqn" }
@@ -47,64 +78,107 @@ foreach ($aqn in @($aqnFactory, $aqnUi)) {
     }
 }
 
-Write-Host ""
-Write-Host "=== B) Assembly.LoadFrom then Assembly.GetType with simple full type name ==="
 $asm = $null
+$failureCount = 0
+$loadedPluginAssemblies = @{}
+
+$resolver = [ResolveEventHandler] {
+    param($sender, $eventArgs)
+
+    $name = New-Object Reflection.AssemblyName($eventArgs.Name)
+    if ($name.Name -eq "TradosLlmProvider" -and $asm) {
+        return $asm
+    }
+    foreach ($root in @($pluginDir, $StudioDir)) {
+        $candidate = Join-Path $root ($name.Name + ".dll")
+        if (Test-Path -LiteralPath $candidate) {
+            if ($root -eq $pluginDir) {
+                if ($loadedPluginAssemblies.ContainsKey($name.Name)) {
+                    return $loadedPluginAssemblies[$name.Name]
+                }
+                $loadedAsm = [Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($candidate))
+                $loadedPluginAssemblies[$name.Name] = $loadedAsm
+                return $loadedAsm
+            }
+            return [Reflection.Assembly]::LoadFrom($candidate)
+        }
+    }
+
+    return $null
+}
+
+[AppDomain]::CurrentDomain.add_AssemblyResolve($resolver)
 try {
-    $asm = [Reflection.Assembly]::LoadFrom($pluginDll)
-    Write-Host "Loaded: $($asm.FullName)"
-    Write-Host "Location: $($asm.Location)"
-}
-catch {
-    Write-Host "LoadFrom FAILED: $($_.Exception.GetType().FullName): $($_.Exception.Message)"
-}
+    Write-Host ""
+    Write-Host "=== B) Assembly.Load(bytes) then Assembly.GetType with simple full type name ==="
+    try {
+        $asm = [Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($pluginDll))
+        Write-Host "Loaded: $($asm.FullName)"
+        Write-Host "Source: $pluginDll"
+    }
+    catch {
+        $failureCount++
+        Write-Host "Assembly.Load FAILED: $($_.Exception.GetType().FullName): $($_.Exception.Message)"
+    }
 
-if ($asm) {
-    foreach ($simpleName in @(
-        "TradosLlmProvider.Provider.LlmTranslationProviderFactory",
-        "TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI"
-    )) {
-        try {
-            $t = $asm.GetType($simpleName, $false)
-            if ($t) { Write-Host "FOUND    $($t.FullName)" } else { Write-Host "NULL     $simpleName" }
+    if ($asm) {
+        foreach ($simpleName in $extensionTypeNames) {
+            try {
+                $t = $asm.GetType($simpleName, $false)
+                if ($t) {
+                    Write-Host "FOUND    $($t.FullName)"
+                }
+                else {
+                    $failureCount++
+                    Write-Host "NULL     $simpleName"
+                }
+            }
+            catch {
+                $failureCount++
+                Write-Host "THROW    $simpleName"
+                $ex = $_.Exception
+                while ($ex) {
+                    Write-Host "         $($ex.GetType().FullName): $($ex.Message)"
+                    $ex = $ex.InnerException
+                }
+            }
         }
-        catch {
-            Write-Host "THROW    $simpleName"
-            $ex = $_.Exception
-            while ($ex) {
-                Write-Host "         $($ex.GetType().FullName): $($ex.Message)"
-                $ex = $ex.InnerException
+
+        Write-Host ""
+        Write-Host "=== C) Type.GetType with assembly-qualified name AFTER Assembly.Load (with resolver) ==="
+        foreach ($aqn in $extensionAqns) {
+            $t = [Type]::GetType($aqn, $false)
+            if ($t) {
+                Write-Host "FOUND    $($t.FullName)"
+            }
+            else {
+                $failureCount++
+                Write-Host "NULL     $aqn"
+            }
+        }
+
+        Write-Host ""
+        Write-Host "=== D) Instantiate extension types ==="
+        foreach ($simpleName in $extensionTypeNames) {
+            try {
+                $t = $asm.GetType($simpleName, $true)
+                $null = [Activator]::CreateInstance($t)
+                Write-Host "NEW OK   $simpleName"
+            }
+            catch {
+                $failureCount++
+                Write-Host "NEW FAIL $simpleName"
+                $ex = $_.Exception
+                while ($ex) {
+                    Write-Host "         $($ex.GetType().FullName): $($ex.Message)"
+                    $ex = $ex.InnerException
+                }
             }
         }
     }
-
-    Write-Host ""
-    Write-Host "=== C) Type.GetType with assembly-qualified name AFTER LoadFrom (resolver still absent) ==="
-    foreach ($aqn in @($aqnFactory, $aqnUi)) {
-        $t = [Type]::GetType($aqn, $false)
-        if ($t) { Write-Host "FOUND    $($t.FullName)" } else { Write-Host "NULL     $aqn" }
-    }
-
-    Write-Host ""
-    Write-Host "=== D) Instantiate both types ==="
-    foreach ($simpleName in @(
-        "TradosLlmProvider.Provider.LlmTranslationProviderFactory",
-        "TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI"
-    )) {
-        try {
-            $t = $asm.GetType($simpleName, $true)
-            $null = [Activator]::CreateInstance($t)
-            Write-Host "NEW OK   $simpleName"
-        }
-        catch {
-            Write-Host "NEW FAIL $simpleName"
-            $ex = $_.Exception
-            while ($ex) {
-                Write-Host "         $($ex.GetType().FullName): $($ex.Message)"
-                $ex = $ex.InnerException
-            }
-        }
-    }
+}
+finally {
+    [AppDomain]::CurrentDomain.remove_AssemblyResolve($resolver)
 }
 
 Write-Host ""
@@ -159,24 +233,23 @@ $latestLog = Get-ChildItem -LiteralPath $logDir -Filter "*.log" -File -ErrorActi
 
 if ($latestLog) {
     Write-Host "Log: $($latestLog.FullName)"
-    $lines = Get-Content -LiteralPath $latestLog.FullName
+    $lines = @(Get-Content -LiteralPath $latestLog.FullName)
 
-    $firstIndex = -1
-    for ($i = 0; $i -lt $lines.Count; $i++) {
+    $indexes = @(for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match "Cannot load Third Party plug-in|Could not instantiate ITranslationProvider") {
-            $firstIndex = $i
-            break
+            $i
         }
-    }
+    })
 
-    if ($firstIndex -ge 0) {
+    if ($indexes.Count -gt 0) {
+        $firstIndex = $indexes[0]
         $start = [Math]::Max(0, $firstIndex - 25)
         $end = [Math]::Min($lines.Count - 1, $firstIndex + 12)
         Write-Host "--- First failure, lines $($start + 1)-$($end + 1) ---"
         for ($i = $start; $i -le $end; $i++) { Write-Host $lines[$i] }
     }
     else {
-        Write-Host "No plugin-load failure found in newest log."
+        Write-Host "No plug-in load errors found in latest log."
     }
 
     Write-Host ""
@@ -196,4 +269,10 @@ if ($latestLog) {
 }
 else {
     Write-Host "No Studio log found under $logDir"
+}
+
+if ($failureCount -gt 0) {
+    Write-Host ""
+    Write-Host "Probe completed with $failureCount failure(s)."
+    exit 1
 }

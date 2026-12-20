@@ -7,9 +7,50 @@ namespace TradosLlmProvider.Quality
 {
     public static class TagRetryCoordinator
     {
-        public static async Task<IReadOnlyList<TaggedTextElement>> TranslateAsync(
+        public const string TagPreservationSystemInstruction =
+            "The text contains inline tag placeholders in the form \u27E6TAG_0001\u27E7, \u27E6TAG_0002\u27E7, etc. Preserve every \u27E6TAG_XXXX\u27E7 placeholder verbatim without altering, translating, duplicating, or omitting any placeholder. You may reorder placeholders if required by target-language grammar while keeping paired opening and closing tags properly nested.";
+
+        public const string TagRetrySystemInstruction =
+            "The previous response corrupted one or more \u27E6TAG_XXXX\u27E7 placeholders. Translate the text again and include every \u27E6TAG_XXXX\u27E7 placeholder verbatim and exactly once, keeping paired opening and closing tags properly nested.";
+
+        public static string AppendTagInstruction(string baseSystemPrompt, bool hasTags, int attempt)
+        {
+            var prompt = baseSystemPrompt ?? string.Empty;
+            if (!hasTags)
+            {
+                return prompt;
+            }
+
+            var instruction = attempt > 0
+                ? TagPreservationSystemInstruction + "\n" + TagRetrySystemInstruction
+                : TagPreservationSystemInstruction;
+
+            return string.IsNullOrWhiteSpace(prompt)
+                ? instruction
+                : prompt + "\n\n" + instruction;
+        }
+
+        public static Task<IReadOnlyList<TaggedTextElement>> TranslateAsync(
             EncodedSegment encodedSegment,
             Func<string, CancellationToken, Task<string>> translate,
+            CancellationToken cancellationToken)
+        {
+            if (translate == null)
+            {
+                throw new ArgumentNullException(nameof(translate));
+            }
+
+            return TranslateAsync(
+                encodedSegment,
+                (text, attempt, ct) => translate(text, ct),
+                null,
+                cancellationToken);
+        }
+
+        public static async Task<IReadOnlyList<TaggedTextElement>> TranslateAsync(
+            EncodedSegment encodedSegment,
+            Func<string, int, CancellationToken, Task<string>> translate,
+            string sourceTextForCleaning,
             CancellationToken cancellationToken)
         {
             if (encodedSegment == null)
@@ -25,12 +66,9 @@ namespace TradosLlmProvider.Quality
             TagIntegrityException lastException = null;
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                var prompt = attempt == 0
-                    ? encodedSegment.Text
-                    : "Önceki yanıt tag yer tutucularını bozdu. Aşağıdaki metni yeniden çevir. Tüm ⟦TAG_XXXX⟧ yer tutucularını eksiksiz ve aynı sırada döndür:\n" + encodedSegment.Text;
-
-                var translated = await translate(prompt, cancellationToken).ConfigureAwait(false);
-                var cleaned = TranslationOutputCleaner.Clean(translated);
+                cancellationToken.ThrowIfCancellationRequested();
+                var translated = await translate(encodedSegment.Text, attempt, cancellationToken).ConfigureAwait(false);
+                var cleaned = TranslationOutputCleaner.Clean(translated, sourceTextForCleaning);
                 try
                 {
                     return encodedSegment.Restore(cleaned);

@@ -6,22 +6,32 @@
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E8EAED" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="#A9AFB8" />
     <SolidColorBrush x:Key="InputBackgroundBrush" Color="#1E1F22" />
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#4A4E55" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#7B828E" />
     <SolidColorBrush x:Key="InputHoverBackgroundBrush" Color="#26282D" />
     <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#23252A" />
     <SolidColorBrush x:Key="ItemHoverBackgroundBrush" Color="#363940" />
     <SolidColorBrush x:Key="ItemSelectedBackgroundBrush" Color="#324B7A" />
-    <SolidColorBrush x:Key="AccentBrush" Color="#4F8CFF" />
+    <SolidColorBrush x:Key="AccentBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#1D4ED8" />
     <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#7AB0FF" />
     <SolidColorBrush x:Key="ErrorBrush" Color="#FF7B7B" />
     <SolidColorBrush x:Key="SuccessBackgroundBrush" Color="#1D3B27" />
     <SolidColorBrush x:Key="SuccessForegroundBrush" Color="#8FE0A8" />
+    <SolidColorBrush x:Key="SuccessBorderBrush" Color="#2E6140" />
     <SolidColorBrush x:Key="FailureBackgroundBrush" Color="#4A2023" />
     <SolidColorBrush x:Key="FailureForegroundBrush" Color="#FFB3B3" />
+    <SolidColorBrush x:Key="FailureBorderBrush" Color="#7A353A" />
     <SolidColorBrush x:Key="NoticeBackgroundBrush" Color="#3D3320" />
     <SolidColorBrush x:Key="NoticeForegroundBrush" Color="#F2D08A" />
+    <SolidColorBrush x:Key="NoticeBorderBrush" Color="#615133" />
     <SolidColorBrush x:Key="SecondaryButtonBackgroundBrush" Color="#3A3D43" />
+    <SolidColorBrush x:Key="SecondaryButtonForegroundBrush" Color="#E8EAED" />
+    <SolidColorBrush x:Key="SecondaryButtonBorderBrush" Color="#8B93A2" />
     <SolidColorBrush x:Key="TabStripBackgroundBrush" Color="#25272B" />
+    <SolidColorBrush x:Key="TabSelectedBackgroundBrush" Color="#2B2D31" />
+    <SolidColorBrush x:Key="TabSelectedForegroundBrush" Color="#E8EAED" />
+    <SolidColorBrush x:Key="TabSelectedIndicatorBrush" Color="#7AB0FF" />
 
     <Style TargetType="{x:Type ComboBoxItem}">
         <Setter Property="Background" Value="Transparent" />
@@ -58,6 +68,8 @@
         <Setter Property="Padding" Value="8,4" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Validation.ErrorTemplate" Value="{x:Null}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ComboBox}">
@@ -144,11 +156,24 @@
                             <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
                         </Trigger>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                            <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource AccentTextBrush}" />
+                            <Setter TargetName="ComboBorder" Property="BorderThickness" Value="2" />
                         </Trigger>
+                        <Trigger Property="Validation.HasError" Value="True">
+                            <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+                            <Setter TargetName="ComboBorder" Property="BorderThickness" Value="1.5" />
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="Validation.HasError" Value="True" />
+                                <Condition Property="IsKeyboardFocusWithin" Value="True" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="ComboBorder" Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+                            <Setter TargetName="ComboBorder" Property="BorderThickness" Value="2.5" />
+                        </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="ComboBorder" Property="Opacity" Value="0.55" />
                         </Trigger>

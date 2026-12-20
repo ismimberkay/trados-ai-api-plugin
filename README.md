@@ -2,14 +2,14 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/ismimberkay/trados-ai-api-plugin?label=Download&color=2ea44f)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 [![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B%20(2024)-0078D4)](#compatibility)
-[![Tests](https://img.shields.io/badge/tests-117%20passing-brightgreen)](#tests)
+[![Tests](https://img.shields.io/badge/tests-320%2B%20passing-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Bring fast, low-cost LLMs like DeepSeek—plus Claude, OpenAI, or 100% offline local models (Ollama / LM Studio)—directly into RWS Trados Studio 2024.**
 
 Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. **Trados LLM Provider** is a free, open-source **BYOK (Bring Your Own Key)** translation provider built for real-world translation volume: sub-second segment responses, inline tag protection, glossary injection, style presets, and zero middleman servers.
 
-> **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.1.1)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+> **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.2.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 
 ![Trados LLM Provider live demo in Trados Studio](Samples/demo.gif)
 
@@ -38,14 +38,15 @@ Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. 
 Close **Trados Studio**, open **Command Prompt (`cmd`)**, paste the command below, and press **Enter** *(no extra tools or Visual Studio required—it downloads the latest `.sdlplugin`, clears old unpacked cache, and installs automatically)*:
 
 ```cmd
-mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & rmdir /s /q "%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & curl -L -o "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin" "https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest/download/TradosLlmProvider.sdlplugin"
+mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider" 2>nul & rmdir /s /q "%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & rmdir /s /q "%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider" 2>nul & curl -fL -o "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin" "https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest/download/TradosLlmProvider.sdlplugin"
 ```
 
 ### Option 2: Manual Download
 
 1. Download `TradosLlmProvider.sdlplugin` from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest).
 2. Close **Trados Studio**.
-3. Double-click the `.sdlplugin` file to install via the RWS AppStore Integration installer—or copy it manually into:
+3. If you are upgrading from an earlier version, delete any existing unpacked folders under `%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider` and `%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider` (and any `Trados LLM Provider` folder in those directories) so Studio unpacks the new release cleanly.
+4. Double-click the `.sdlplugin` file to install via the RWS AppStore Integration installer—or copy it manually into:
    ```text
    %APPDATA%\Trados\Trados Studio\18\Plugins\Packages\
    ```
@@ -92,7 +93,7 @@ Once a segment is clicked or activated, the plugin translates as fast as the sel
 
 ### Editor Home Ribbon Controls
 
-When a document is open in the Editor, the **LLM Provider** group on the **Home** tab provides two large controls (always in English, assignable under **File → Options → Keyboard Shortcuts**):
+When a document is open in the Editor, the **LLM Provider** group on the **Home** tab provides two large controls (assignable under **File → Options → Keyboard Shortcuts**; the toggle badge stays concise as `LLM: ON` / `LLM: OFF`, while the re-translate label (`Re-translate` / `Yeniden Çevir`) and ribbon tooltips dynamically follow the active TR/EN UI language):
 
 * **`LLM: ON` / `LLM: OFF`:** Pauses or resumes LLM lookups instantly without changing Project Settings. While `OFF`, single and batch lookups return empty results with **zero API calls** and no cache side effects.
 * **`Re-translate`:** Arms a one-shot cache bypass and triggers a fresh translation on the active segment via Studio's native lookup, updating the cache with the new result. Automatically disabled while `LLM: OFF`.
@@ -111,7 +112,7 @@ When a document is open in the Editor, the **LLM Provider** group on the **Home*
 | **Tag Preservation** | Converts inline tags to `⟦TAG_0001⟧` placeholders, verifies integrity on response, and automatically retries once if any tag is corrupted. |
 | **Glossary & File Import** | `source=target` term list plus `.csv` / `.tsv` / `.txt` import with deduplication; only terms matching the active segment are injected to save tokens. |
 | **Context Window** | Includes neighboring segments in prompts during batch translation (configurable `0–10`). |
-| **Caching & Batch Mode** | Thread-safe LRU cache keyed by source text, language pair, model, and prompt (skips blank responses; supports one-shot bypass). Optional batch mode sends tag-free segments in a single numbered request (off by default). |
+| **Caching & Batch Mode** | Thread-safe LRU cache keyed by source text, language pair, model, and prompt (skips blank responses; supports one-shot bypass). Optional batch mode sends tag-free segments as a JSON array (`["..."]`) expecting a JSON object (`{"translations":["..."]}`) response (off by default). |
 | **Output Cleaning & Resilience** | Strips stray quotes, `Translation:` prefixes, and markdown code fences. No retries on `400/401/402/403/404`; exponential backoff with `Retry-After` on `429` and `5xx`. |
 | **Security & Zero Conflicts** | Windows DPAPI (`CurrentUser`) encrypted per-provider key storage. Uses built-in `JavaScriptSerializer` to avoid `Newtonsoft.Json` conflicts with Studio. |
 
@@ -124,9 +125,9 @@ When a document is open in the Editor, the **LLM Provider** group on the **Home*
 | **DeepSeek** | `https://api.deepseek.com/chat/completions` | `deepseek-flash` | Required | OpenAI-compatible Chat Completions; optional disable-thinking toggle |
 | **OpenAI** | `https://api.openai.com/v1/responses` | `gpt-6.2-astra` | Required | Responses API (`instructions`, `input`, `max_output_tokens`, `store=false`) |
 | **Claude** | `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-5` | Required | `x-api-key` + `anthropic-version`; separate `system` field |
-| **Custom (Local / OpenAI-compatible)** | `http://localhost:1234/v1/chat/completions` | `local-model` | Optional | LM Studio / Ollama; allows `http://` and empty key |
+| **Custom (Local / OpenAI-compatible)** | `http://localhost:1234/v1/chat/completions` | `local-model` | Optional | LM Studio / Ollama; allows `http://` only for loopback (`localhost` / `127.0.0.1` / `[::1]`) and empty key |
 
-> Suggested models are dropdown presets only—the model field accepts any custom model ID. Hosted providers enforce HTTPS (TLS 1.2+).
+> Suggested models are dropdown presets only—the model field accepts any custom model ID. Hosted providers and remote custom endpoints enforce HTTPS (TLS 1.2+); `Custom` allows `http://` only for loopback addresses (`localhost`, `127.0.0.1`, `[::1]`). `Custom` endpoints loaded from `.sdlproj` files also require local origin approval (recorded automatically when saved in the Settings UI).
 
 ---
 
@@ -146,6 +147,7 @@ Provider settings are persisted in Studio using per-provider URIs (`tradosllm://
 
 * Segment text is sent directly from your machine to your selected API endpoint—there is no intermediary server.
 * API keys are encrypted via **Windows DPAPI (`ProtectedData`, `CurrentUser` scope)** under `%LOCALAPPDATA%\TradosLlmProvider\*.dpapi` and are never logged or stored in Studio project settings.
+* **Custom endpoint origin approval:** `Custom` endpoints loaded from `.sdlproj` files require local origin approval before sending segments. Saving a Custom endpoint in the Settings UI automatically records its approved origin in a DPAPI-protected `%LOCALAPPDATA%\TradosLlmProvider\custom-<origin-hash>-trusted.dpapi` marker so untrusted project files cannot silently exfiltrate segments to unapproved endpoints.
 * For confidential/NDA projects, select **Custom** and point to a local server (**LM Studio** or **Ollama**) so no text leaves your machine.
 
 ### Uninstall & File Paths
@@ -163,13 +165,12 @@ To uninstall, close Trados Studio and either delete the `Package` and `Unpacked`
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Uninstall
 ```
 
-API keys are preserved by default. To remove them completely, delete `%LOCALAPPDATA%\TradosLlmProvider`.
+API keys are preserved by default. To remove them completely, delete `%LOCALAPPDATA%\TradosLlmProvider` and clear any saved provider credentials in Trados Studio's credential store (or remove the provider entry in Project Settings before uninstalling).
 
 ### Known Limitations
 
 * Context segments are only available during batch translation (`SearchSegments`); single-segment lookups (`SearchSegment`) do not expose neighboring segments.
 * Light/dark theme detection follows the Windows `AppsUseLightTheme` setting.
-* Caching is disabled in batch mode.
 * `temperature` is omitted for OpenAI and Anthropic requests to avoid incompatibilities with reasoning models.
 
 ---
@@ -187,7 +188,7 @@ API keys are preserved by default. To remove them completely, delete `%LOCALAPPD
 
 ### Environment Variable
 
-SDK references resolve via `TRADOS_STUDIO18_DIR` instead of hardcoded paths:
+SDK references resolve via `TRADOS_STUDIO18_DIR`, overriding the default `C:\Program Files (x86)\Trados\Trados Studio\Studio18` fallback when Trados Studio is installed elsewhere:
 
 ```powershell
 [Environment]::SetEnvironmentVariable(
@@ -196,7 +197,7 @@ SDK references resolve via `TRADOS_STUDIO18_DIR` instead of hardcoded paths:
     "User")
 ```
 
-Open a new PowerShell window after setting the variable. If unset or missing `Sdl.Core.PluginFramework.dll`, the build stops with a clear error in `ValidateTradosStudioDir`.
+Open a new PowerShell window after setting the variable. If `TRADOS_STUDIO18_DIR` is unset, the build falls back to `C:\Program Files (x86)\Trados\Trados Studio\Studio18`; if `Sdl.Core.PluginFramework.dll` is missing from the resolved directory, the build stops with a clear error in `ValidateTradosStudioDir`.
 
 ### Quick Build & Install
 
@@ -205,22 +206,23 @@ cd trados-ai-api-plugin
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Configuration Debug -RunTests -CleanInstall
 ```
 
-This rebuilds the solution, runs all **117 unit tests**, packages `.sdlplugin`, validates the manifest, removes stale installations, and installs into Trados Studio *(Studio must be closed)*.
+This rebuilds the solution, packages `.sdlplugin`, validates the manifest, runs all **320+ unit tests**, removes stale installations, and installs into Trados Studio *(Studio must be closed)*.
 
 Expected output:
 
 ```text
 Created package: ...\bin\Debug\TradosLlmProvider.sdlplugin
-Verified PluginPackage manifest: Trados LLM Provider v1.1.1.0
+Verified PluginPackage manifest: Trados LLM Provider v1.2.0.0
 Installed package to: ...\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
 ```
 
 <details>
 <summary><strong>Manual MSBuild Commands, Script Parameters & Package Contents</strong></summary>
 
-> **Important:** WPF XAML cannot be compiled with `dotnet build`. Use full .NET Framework `msbuild` from a Visual Studio Developer PowerShell:
+> **Important:** WPF XAML cannot be compiled with `dotnet build`. Use `.\BuildPlugin.ps1 -Configuration Debug -RunTests` for the full build, `.sdlplugin` packaging, and test run. If you run full .NET Framework `msbuild` + `dotnet test` manually from a Visual Studio Developer PowerShell on a clean clone, run `.\BuildPlugin.ps1 -Configuration Debug` at least once first so `TradosLlmProvider.sdlplugin` exists for packaging verification tests:
 
 ```powershell
+.\BuildPlugin.ps1 -Configuration Debug
 msbuild TradosLlmProvider.sln /restore /t:Rebuild /p:Configuration=Debug
 dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build --configuration Debug
 ```
@@ -230,7 +232,7 @@ dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build 
 | Parameter | Effect |
 | :--- | :--- |
 | `-Configuration Debug\|Release` | Build configuration (default: `Debug`) |
-| `-RunTests` | Runs tests with `--no-build` after compilation |
+| `-RunTests` | Runs tests with `--no-build` after packaging `.sdlplugin` |
 | `-Install` | Removes stale `Unpacked` folders and copies the package to Studio's `Packages` folder (Studio must be closed) |
 | `-CleanInstall` | Removes previous package and unpacked folders before installing |
 | `-Uninstall` | Removes package and unpacked folders; preserves API keys |
@@ -266,7 +268,7 @@ Studio
                       ├─ ContextFormatter           Neighboring segment context
                       ├─ TranslationMemoryCache     Thread-safe LRU cache
                       ├─ TagRetryCoordinator        Single retry on broken tags
-                      ├─ BatchTranslationCodec      Numbered list / JSON batching
+                      ├─ BatchTranslationCodec      JSON array / JSON object batching
                       ├─ TranslationOutputCleaner   Response cleanup
                       └─ IChatTranslationClient
                            ├─ DeepSeekChatTranslationClient
@@ -285,7 +287,7 @@ Studio
        └─ RetranslateActiveSegmentAction    (One-shot cache bypass + active lookup)
 ```
 
-`OpenAiResponsesTranslationClient`, `AnthropicMessagesTranslationClient`, and `OpenAiCompatibleChatCompletionsClient` share `JsonChatTranslationClientBase`, while `DeepSeekChatTranslationClient` implements `IDisposableChatTranslationClient` directly; all HTTP clients enforce TLS 1.2+, configurable timeout, `CancellationToken` support, immediate failure on permanent errors (`400/401/402/403/404`), and exponential backoff with `Retry-After` on `429/5xx`.
+All four concrete clients (`DeepSeekChatTranslationClient`, `OpenAiResponsesTranslationClient`, `AnthropicMessagesTranslationClient`, and `OpenAiCompatibleChatCompletionsClient`) inherit from `JsonChatTranslationClientBase` and share retry, timeout, bounded-response, TLS 1.2+, `CancellationToken`, error-sanitization, immediate failure on permanent errors (`400/401/402/403/404`), and exponential backoff with `Retry-After` on `429/5xx` behavior.
 
 ```text
 TradosLlmProvider/
@@ -295,7 +297,7 @@ TradosLlmProvider/
   Provider/         Trados ITranslationProvider implementation
   Quality/          Glossary, GlossaryFileParser, PromptPresets, context, tags, batching, pipeline, cache
   UI/               WinForms host, WPF SettingsView, ViewModel, UiLocalization, LlmEditorRibbonActions, RibbonIconFactory, themes
-TradosLlmProvider.Tests/   117 xUnit tests (net48, offline; includes LanguageAndLocalizationTests & PromptPresetsAndGlossaryImportTests)
+TradosLlmProvider.Tests/   320+ xUnit tests (net48, offline; includes LanguageAndLocalizationTests, PromptPresetsAndGlossaryImportTests, ProviderSecurityTests, ProviderExtendedTests, HostUiAndEdgeCaseTests, UiLifecycleAndCoverageTests)
 docs/                      Compatibility and release checklist
 BuildPlugin.ps1            Build, test, package, install, uninstall
 ```
@@ -306,11 +308,10 @@ BuildPlugin.ps1            Build, test, package, install, uninstall
 
 ## Tests
 
-117 offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
+320+ offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
 
 ```powershell
-msbuild TradosLlmProvider.sln /restore /t:Rebuild /p:Configuration=Debug
-dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build --configuration Debug
+.\BuildPlugin.ps1 -Configuration Debug -RunTests
 ```
 
 ---
@@ -323,7 +324,7 @@ dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build 
 * **Studio logs:** Check `%APPDATA%\Trados\Trados Studio\18\` / `%LOCALAPPDATA%\Trados\Trados Studio\18\` (and `%APPDATA%\Trados\Trados Studio\Studio18\logs\`) for `TradosLlmProvider` or `PluginFrameworkException`, or run `.\DiagnosePlugin.ps1`.
 
 <details>
-<summary><strong>Read-Only Diagnostic Scripts (run with Studio closed)</strong></summary>
+<summary><strong>Diagnostic Scripts (run with Studio closed; evidence collection writes to a timestamped _diag folder)</strong></summary>
 
 | Script | Purpose |
 | :--- | :--- |
@@ -331,7 +332,7 @@ dotnet test .\TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj --no-build 
 | `CompareExtensions.ps1` | Compares `plugin.xml` side by side with installed reference plugins |
 | `ProbePluginLoad.ps1` | Inspects DLL assembly references and exported types |
 | `ProbeTypeResolution.ps1` | Simulates Studio type resolution |
-| `CollectPluginEvidence.ps1` | Exports diagnostic bundle to `_diag` |
+| `CollectPluginEvidence.ps1` | Exports diagnostic bundle to `_diag/` in the repository root (ignored by git) |
 
 </details>
 

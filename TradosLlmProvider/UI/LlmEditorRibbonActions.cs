@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -12,6 +13,7 @@ using Sdl.FileTypeSupport.Framework.BilingualApi;
 using Sdl.LanguagePlatform.TranslationMemory;
 using Sdl.TranslationStudioAutomation.IntegrationApi;
 using Sdl.TranslationStudioAutomation.IntegrationApi.Presentation.DefaultLocations;
+using TradosLlmProvider.Clients;
 using TradosLlmProvider.Configuration;
 
 namespace TradosLlmProvider.UI
@@ -26,12 +28,29 @@ namespace TradosLlmProvider.UI
     [ActionLayout(typeof(LlmEditorRibbonGroup), 10, DisplayType.Large, "", false)]
     public sealed class ToggleLlmTranslationAction : AbstractViewControllerAction<EditorController>
     {
+        private SynchronizationContext _uiContext;
+        private WeakRuntimeStateSubscription<ToggleLlmTranslationAction> _stateSubscription;
+
+        ~ToggleLlmTranslationAction()
+        {
+            DetachRuntimeState();
+        }
+
         public override void Initialize()
         {
             Style = ActionStyle.ToggleButton;
             Enabled = true;
-            PluginRuntimeState.StateChanged += OnRuntimeStateChanged;
+            _uiContext = SynchronizationContext.Current;
+            _stateSubscription?.Dispose();
+            _stateSubscription = new WeakRuntimeStateSubscription<ToggleLlmTranslationAction>(
+                this,
+                action => action.OnRuntimeStateChanged());
             UpdatePresentation();
+        }
+
+        internal void DetachRuntimeState()
+        {
+            Interlocked.Exchange(ref _stateSubscription, null)?.Dispose();
         }
 
         protected override void Execute()
@@ -43,23 +62,24 @@ namespace TradosLlmProvider.UI
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider ToggleLlmTranslationAction cache clear failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider ToggleLlmTranslationAction cache clear failed: " + RibbonTraceSanitizer.FormatException(ex));
             }
         }
 
-        private void OnRuntimeStateChanged(object sender, EventArgs e)
+        private void OnRuntimeStateChanged()
         {
-            UpdatePresentation();
+            RibbonUiThreadMarshaler.Invoke(_uiContext, UpdatePresentation);
         }
 
         private void UpdatePresentation()
         {
             var enabled = PluginRuntimeState.IsTranslationEnabled;
+            var uiLanguage = PluginRuntimeState.ActiveUiLanguage;
             Checked = enabled;
             Text = enabled ? "LLM: ON" : "LLM: OFF";
-            ToolTipText = enabled
-                ? "Trados LLM Provider translation is enabled. Click to pause."
-                : "Trados LLM Provider translation is paused (no API calls). Click to resume.";
+            ToolTipText = UiLocalization.Get(
+                uiLanguage,
+                enabled ? "RibbonToggleEnabledTooltip" : "RibbonToggleDisabledTooltip");
             Icon = enabled ? RibbonIconFactory.EnabledIcon : RibbonIconFactory.DisabledIcon;
         }
     }
@@ -68,13 +88,51 @@ namespace TradosLlmProvider.UI
     [ActionLayout(typeof(LlmEditorRibbonGroup), 20, DisplayType.Large, "", false)]
     public sealed class RetranslateActiveSegmentAction : AbstractViewControllerAction<EditorController>
     {
+        private static readonly object PendingRetranslatesLock = new object();
+        private static readonly ConditionalWeakTable<object, PendingRetranslateHandle> PendingRetranslates =
+            new ConditionalWeakTable<object, PendingRetranslateHandle>();
+
+        private sealed class PendingRetranslateHandle
+        {
+            private int _cancelled;
+            private readonly System.Action _cancelAndDetach;
+
+            public PendingRetranslateHandle(System.Action cancelAndDetach)
+            {
+                _cancelAndDetach = cancelAndDetach;
+            }
+
+            public void CancelAndDetach()
+            {
+                if (Interlocked.Exchange(ref _cancelled, 1) == 0)
+                {
+                    _cancelAndDetach();
+                }
+            }
+        }
+
+        private SynchronizationContext _uiContext;
+        private WeakRuntimeStateSubscription<RetranslateActiveSegmentAction> _stateSubscription;
+
+        ~RetranslateActiveSegmentAction()
+        {
+            DetachRuntimeState();
+        }
+
         public override void Initialize()
         {
-            Text = "Re-translate";
-            ToolTipText = "Bypass cache and request a fresh LLM translation for the active segment.";
             Icon = RibbonIconFactory.RetranslateIcon;
-            PluginRuntimeState.StateChanged += OnRuntimeStateChanged;
-            UpdateEnabledState();
+            _uiContext = SynchronizationContext.Current;
+            _stateSubscription?.Dispose();
+            _stateSubscription = new WeakRuntimeStateSubscription<RetranslateActiveSegmentAction>(
+                this,
+                action => action.OnRuntimeStateChanged());
+            UpdatePresentation();
+        }
+
+        internal void DetachRuntimeState()
+        {
+            Interlocked.Exchange(ref _stateSubscription, null)?.Dispose();
         }
 
         protected override void Execute()
@@ -91,7 +149,7 @@ namespace TradosLlmProvider.UI
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction could not resolve ActiveDocument: " + ex);
+                Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction could not resolve ActiveDocument: " + RibbonTraceSanitizer.FormatException(ex));
                 return;
             }
 
@@ -100,7 +158,14 @@ namespace TradosLlmProvider.UI
                 return;
             }
 
-            ExecuteForDocument(document);
+            try
+            {
+                ExecuteForDocument(document);
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction Execute failed: " + RibbonTraceSanitizer.FormatException(ex));
+            }
         }
 
         internal static void ExecuteForDocument(IStudioDocument document)
@@ -123,6 +188,10 @@ namespace TradosLlmProvider.UI
 
             var targetSegmentId = activePair.Properties?.Id.Id;
             var sourcePlainText = StudioTranslationCacheCleaner.ExtractPlainSourceText(activePair.Source);
+            if (string.IsNullOrWhiteSpace(sourcePlainText))
+            {
+                return;
+            }
 
             ExecuteRetranslate(
                 document,
@@ -151,14 +220,26 @@ namespace TradosLlmProvider.UI
             Func<string> getCurrentSegmentId,
             System.Action triggerLookup)
         {
-            if (!PluginRuntimeState.IsTranslationEnabled || document == null)
+            if (!PluginRuntimeState.IsTranslationEnabled || document == null || string.IsNullOrWhiteSpace(sourcePlainText))
             {
                 return;
             }
 
+            PendingRetranslateHandle previousHandle = null;
+            lock (PendingRetranslatesLock)
+            {
+                if (PendingRetranslates.TryGetValue(document, out previousHandle))
+                {
+                    PendingRetranslates.Remove(document);
+                }
+            }
+
+            previousHandle?.CancelAndDetach();
+
             var uiContext = SynchronizationContext.Current;
             var appliedByStudio = 0;
             var handled = 0;
+            var cancelled = 0;
 
             StudioTranslationCacheCleaner.ClearDocument(document);
             PluginRuntimeState.RequestCacheBypass(sourcePlainText);
@@ -166,22 +247,73 @@ namespace TradosLlmProvider.UI
             EventHandler onActiveSegmentContentIsReady = null;
             EventHandler onSegmentTranslated = null;
             EventHandler onActiveSegmentChanged = null;
+            System.Action detachClosing = null;
+            PendingRetranslateHandle handle = null;
+
+            void ClearHandleIfCurrent()
+            {
+                lock (PendingRetranslatesLock)
+                {
+                    if (PendingRetranslates.TryGetValue(document, out var current) && ReferenceEquals(current, handle))
+                    {
+                        PendingRetranslates.Remove(document);
+                    }
+                }
+            }
+
+            void DetachReady()
+            {
+                var ready = Interlocked.Exchange(ref onActiveSegmentContentIsReady, null);
+                if (ready != null)
+                {
+                    unsubscribeReady(ready);
+                }
+            }
+
+            void DetachTranslated()
+            {
+                var translated = Interlocked.Exchange(ref onSegmentTranslated, null);
+                if (translated != null)
+                {
+                    unsubscribeTranslated(translated);
+                }
+            }
+
+            void DetachSegmentChanged()
+            {
+                var changed = Interlocked.Exchange(ref onActiveSegmentChanged, null);
+                if (changed != null)
+                {
+                    unsubscribeSegmentChanged(changed);
+                }
+            }
+
+            void DetachClosing()
+            {
+                var detach = Interlocked.Exchange(ref detachClosing, null);
+                if (detach != null)
+                {
+                    detach();
+                }
+            }
 
             void DetachAllHandlers()
             {
-                if (onActiveSegmentContentIsReady != null)
-                {
-                    unsubscribeReady(onActiveSegmentContentIsReady);
-                }
+                DetachReady();
+                DetachTranslated();
+                DetachSegmentChanged();
+                DetachClosing();
+            }
 
-                if (onSegmentTranslated != null)
+            void OnDocumentClosing()
+            {
+                Interlocked.Exchange(ref cancelled, 1);
+                var clearBypass = Interlocked.Exchange(ref handled, 1) == 0;
+                DetachAllHandlers();
+                ClearHandleIfCurrent();
+                if (clearBypass)
                 {
-                    unsubscribeTranslated(onSegmentTranslated);
-                }
-
-                if (onActiveSegmentChanged != null)
-                {
-                    unsubscribeSegmentChanged(onActiveSegmentChanged);
+                    PluginRuntimeState.ClearCacheBypass();
                 }
             }
 
@@ -189,9 +321,13 @@ namespace TradosLlmProvider.UI
             {
                 try
                 {
-                    if (onSegmentTranslated != null)
+                    DetachTranslated();
+                    DetachClosing();
+                    ClearHandleIfCurrent();
+
+                    if (Volatile.Read(ref cancelled) == 1)
                     {
-                        unsubscribeTranslated(onSegmentTranslated);
+                        return;
                     }
 
                     if (Volatile.Read(ref appliedByStudio) == 1)
@@ -214,7 +350,7 @@ namespace TradosLlmProvider.UI
                 }
                 catch (Exception ex)
                 {
-                    Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction apply failed: " + ex);
+                    Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction apply failed: " + RibbonTraceSanitizer.FormatException(ex));
                 }
             }
 
@@ -228,6 +364,7 @@ namespace TradosLlmProvider.UI
                 if (Interlocked.Exchange(ref handled, 1) == 0)
                 {
                     DetachAllHandlers();
+                    ClearHandleIfCurrent();
                     PluginRuntimeState.ClearCacheBypass();
                 }
             };
@@ -239,8 +376,8 @@ namespace TradosLlmProvider.UI
                     return;
                 }
 
-                unsubscribeReady(onActiveSegmentContentIsReady);
-                unsubscribeSegmentChanged(onActiveSegmentChanged);
+                DetachReady();
+                DetachSegmentChanged();
 
                 if (uiContext != null)
                 {
@@ -252,9 +389,30 @@ namespace TradosLlmProvider.UI
                 }
             };
 
+            handle = new PendingRetranslateHandle(() =>
+            {
+                Interlocked.Exchange(ref cancelled, 1);
+                Interlocked.Exchange(ref handled, 1);
+                DetachAllHandlers();
+            });
+
             subscribeTranslated(onSegmentTranslated);
             subscribeSegmentChanged(onActiveSegmentChanged);
             subscribeReady(onActiveSegmentContentIsReady);
+            detachClosing = TryAttachDocumentClosingHandler(document, OnDocumentClosing);
+
+            PendingRetranslateHandle concurrentHandle = null;
+            lock (PendingRetranslatesLock)
+            {
+                if (PendingRetranslates.TryGetValue(document, out concurrentHandle))
+                {
+                    PendingRetranslates.Remove(document);
+                }
+
+                PendingRetranslates.Add(document, handle);
+            }
+
+            concurrentHandle?.CancelAndDetach();
 
             try
             {
@@ -265,22 +423,217 @@ namespace TradosLlmProvider.UI
                 if (Interlocked.Exchange(ref handled, 1) == 0)
                 {
                     DetachAllHandlers();
+                    ClearHandleIfCurrent();
                     PluginRuntimeState.ClearCacheBypass();
                 }
 
-                Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction TryTranslateActiveSegment failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction TryTranslateActiveSegment failed: " + RibbonTraceSanitizer.FormatException(ex));
                 throw;
             }
         }
 
-        private void OnRuntimeStateChanged(object sender, EventArgs e)
+        private sealed class ClosingEventAdapter
         {
-            UpdateEnabledState();
+            private readonly System.Action _onClosing;
+
+            public ClosingEventAdapter(System.Action onClosing)
+            {
+                _onClosing = onClosing;
+            }
+
+            public void Handle<TSender, TEventArgs>(TSender sender, TEventArgs args)
+            {
+                _onClosing();
+            }
         }
 
-        private void UpdateEnabledState()
+        private static System.Action TryAttachDocumentClosingHandler(object document, System.Action onClosing)
         {
+            if (document == null || onClosing == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var closingEvent = document.GetType().GetEvent(
+                    "Closing",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (closingEvent == null && document is IStudioDocument)
+                {
+                    closingEvent = typeof(IStudioDocument).GetEvent(
+                        "Closing",
+                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                }
+
+                var handlerType = closingEvent?.EventHandlerType;
+                if (handlerType == null)
+                {
+                    return null;
+                }
+
+                var invokeMethod = handlerType.GetMethod("Invoke");
+                if (invokeMethod == null || invokeMethod.ReturnType != typeof(void))
+                {
+                    return null;
+                }
+
+                var parameters = invokeMethod.GetParameters();
+                if (parameters.Length != 2 ||
+                    parameters[0].ParameterType.IsByRef ||
+                    parameters[1].ParameterType.IsByRef)
+                {
+                    return null;
+                }
+
+                var adapter = new ClosingEventAdapter(onClosing);
+                var genericHandle = typeof(ClosingEventAdapter).GetMethod(
+                    nameof(ClosingEventAdapter.Handle),
+                    BindingFlags.Instance | BindingFlags.Public);
+                var closedHandle = genericHandle.MakeGenericMethod(
+                    parameters[0].ParameterType,
+                    parameters[1].ParameterType);
+                var handlerDelegate = Delegate.CreateDelegate(handlerType, adapter, closedHandle, false);
+                if (handlerDelegate == null)
+                {
+                    return null;
+                }
+
+                var addMethod = closingEvent.GetAddMethod(true);
+                var removeMethod = closingEvent.GetRemoveMethod(true);
+                if (addMethod == null || removeMethod == null)
+                {
+                    return null;
+                }
+
+                addMethod.Invoke(document, new object[] { handlerDelegate });
+                return () =>
+                {
+                    try
+                    {
+                        removeMethod.Invoke(document, new object[] { handlerDelegate });
+                    }
+                    catch (Exception ex)
+                    {
+                        Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction Closing detach failed: " + RibbonTraceSanitizer.FormatException(ex));
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                Trace.WriteLine("TradosLlmProvider RetranslateActiveSegmentAction Closing attach failed: " + RibbonTraceSanitizer.FormatException(ex));
+                return null;
+            }
+        }
+
+        private void OnRuntimeStateChanged()
+        {
+            RibbonUiThreadMarshaler.Invoke(_uiContext, UpdatePresentation);
+        }
+
+        private void UpdatePresentation()
+        {
+            var uiLanguage = PluginRuntimeState.ActiveUiLanguage;
             Enabled = PluginRuntimeState.IsTranslationEnabled;
+            Text = UiLocalization.Get(uiLanguage, "RibbonRetranslateText");
+            ToolTipText = UiLocalization.Get(uiLanguage, "RibbonRetranslateTooltip");
+        }
+    }
+
+    internal static class RibbonTraceSanitizer
+    {
+        public static string FormatException(Exception ex)
+        {
+            if (ex == null)
+            {
+                return string.Empty;
+            }
+
+            return ex.GetType().Name + ": " + ErrorSanitizer.Sanitize(ex.Message, 240);
+        }
+    }
+
+    internal static class RibbonUiThreadMarshaler
+    {
+        public static void Invoke(SynchronizationContext uiContext, System.Action action)
+        {
+            if (action == null)
+            {
+                return;
+            }
+
+            if (uiContext != null)
+            {
+                if (ReferenceEquals(SynchronizationContext.Current, uiContext))
+                {
+                    action();
+                }
+                else
+                {
+                    uiContext.Post(_ => action(), null);
+                }
+
+                return;
+            }
+
+            try
+            {
+                if (Application.OpenForms.Count > 0)
+                {
+                    var mainForm = Application.OpenForms[0];
+                    if (mainForm != null && !mainForm.IsDisposed && mainForm.IsHandleCreated && mainForm.InvokeRequired)
+                    {
+                        mainForm.BeginInvoke(action);
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            action();
+        }
+    }
+
+    internal sealed class WeakRuntimeStateSubscription<TTarget> : IDisposable where TTarget : class
+    {
+        private readonly WeakReference<TTarget> _targetRef;
+        private readonly Action<TTarget> _handler;
+        private int _disposed;
+
+        public WeakRuntimeStateSubscription(TTarget target, Action<TTarget> handler)
+        {
+            _targetRef = new WeakReference<TTarget>(target ?? throw new ArgumentNullException(nameof(target)));
+            _handler = handler ?? throw new ArgumentNullException(nameof(handler));
+            PluginRuntimeState.StateChanged += OnStateChanged;
+            PluginRuntimeState.UiLanguageChanged += OnStateChanged;
+        }
+
+        private void OnStateChanged(object sender, EventArgs e)
+        {
+            if (Volatile.Read(ref _disposed) == 1)
+            {
+                return;
+            }
+
+            if (_targetRef.TryGetTarget(out var target))
+            {
+                _handler(target);
+            }
+            else
+            {
+                Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            {
+                PluginRuntimeState.StateChanged -= OnStateChanged;
+                PluginRuntimeState.UiLanguageChanged -= OnStateChanged;
+            }
         }
     }
 
@@ -294,20 +647,46 @@ namespace TradosLlmProvider.UI
             }
 
             var builder = new StringBuilder();
+            var sawTextNode = false;
             foreach (var item in segment.AllSubItems)
             {
                 if (item is IText textItem && textItem.Properties != null && !string.IsNullOrEmpty(textItem.Properties.Text))
                 {
+                    sawTextNode = true;
+                    if (IsInsideDeletedRevision(item))
+                    {
+                        continue;
+                    }
+
                     builder.Append(textItem.Properties.Text);
                 }
             }
 
-            if (builder.Length > 0)
+            if (builder.Length > 0 || sawTextNode)
             {
                 return builder.ToString();
             }
 
             return segment.ToString() ?? string.Empty;
+        }
+
+        private static bool IsInsideDeletedRevision(IAbstractMarkupData item)
+        {
+            var visited = new HashSet<object>();
+            var current = item?.Parent;
+            while (current != null && visited.Add(current))
+            {
+                if (current is IRevisionMarker revisionMarker &&
+                    revisionMarker.Properties != null &&
+                    revisionMarker.Properties.RevisionType == RevisionType.Delete)
+                {
+                    return true;
+                }
+
+                current = (current as IAbstractMarkupData)?.Parent;
+            }
+
+            return false;
         }
 
         public static void ClearAllDocuments(EditorController controller)
@@ -334,7 +713,7 @@ namespace TradosLlmProvider.UI
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider ClearAllDocuments GetDocuments failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider ClearAllDocuments GetDocuments failed: " + RibbonTraceSanitizer.FormatException(ex));
             }
 
             try
@@ -347,7 +726,7 @@ namespace TradosLlmProvider.UI
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider ClearAllDocuments ActiveDocument failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider ClearAllDocuments ActiveDocument failed: " + RibbonTraceSanitizer.FormatException(ex));
             }
         }
 
@@ -397,7 +776,7 @@ namespace TradosLlmProvider.UI
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider ClearDocument failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider ClearDocument failed: " + RibbonTraceSanitizer.FormatException(ex));
             }
 
             return false;
@@ -416,15 +795,35 @@ namespace TradosLlmProvider.UI
                 var controlField = view?.GetType().GetField(
                     "_control",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (controlField?.GetValue(view) is Control control && control.InvokeRequired)
+                var control = controlField?.GetValue(view) as Control;
+                if (control != null)
                 {
-                    control.BeginInvoke(action);
-                    return;
+                    try
+                    {
+                        if (control.IsDisposed || !control.IsHandleCreated)
+                        {
+                            return;
+                        }
+
+                        if (control.InvokeRequired)
+                        {
+                            control.BeginInvoke(action);
+                            return;
+                        }
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        return;
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return;
+                    }
                 }
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider InvokeOnEditorUiThread marshaling check failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider InvokeOnEditorUiThread marshaling check failed: " + RibbonTraceSanitizer.FormatException(ex));
             }
 
             action();
@@ -475,30 +874,51 @@ namespace TradosLlmProvider.UI
                     return false;
                 }
 
-                var applyMethod = internalDoc.GetType().GetMethod(
-                    "ApplySegmentTranslation",
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (applyMethod == null)
+                MethodInfo threeParamApply = null;
+                MethodInfo twoParamApply = null;
+                var methods = internalDoc.GetType().GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                for (var i = 0; i < methods.Length; i++)
                 {
-                    return false;
+                    var method = methods[i];
+                    if (!string.Equals(method.Name, "ApplySegmentTranslation", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var parameters = method.GetParameters();
+                    if (parameters.Length == 3 &&
+                        parameters[2].ParameterType == typeof(bool) &&
+                        parameters[0].ParameterType.IsInstanceOfType(activeTargetSegment) &&
+                        parameters[1].ParameterType.IsInstanceOfType(chosen))
+                    {
+                        threeParamApply = method;
+                        break;
+                    }
+
+                    if (parameters.Length == 2 &&
+                        twoParamApply == null &&
+                        parameters[0].ParameterType.IsInstanceOfType(activeTargetSegment) &&
+                        parameters[1].ParameterType.IsInstanceOfType(chosen))
+                    {
+                        twoParamApply = method;
+                    }
                 }
 
-                var parameters = applyMethod.GetParameters();
-                if (parameters.Length == 3)
+                if (threeParamApply != null)
                 {
-                    applyMethod.Invoke(internalDoc, new object[] { activeTargetSegment, chosen, true });
+                    threeParamApply.Invoke(internalDoc, new object[] { activeTargetSegment, chosen, true });
                     return true;
                 }
 
-                if (parameters.Length == 2)
+                if (twoParamApply != null)
                 {
-                    applyMethod.Invoke(internalDoc, new object[] { activeTargetSegment, chosen });
+                    twoParamApply.Invoke(internalDoc, new object[] { activeTargetSegment, chosen });
                     return true;
                 }
             }
             catch (Exception ex)
             {
-                Trace.WriteLine("TradosLlmProvider TryApplyLatestActiveSegmentResult failed: " + ex);
+                Trace.WriteLine("TradosLlmProvider TryApplyLatestActiveSegmentResult failed: " + RibbonTraceSanitizer.FormatException(ex));
             }
 
             return false;
@@ -523,14 +943,64 @@ namespace TradosLlmProvider.UI
             for (var i = 0; i < lookupResults.Count; i++)
             {
                 var candidate = lookupResults[i];
-                var origin = candidate?.MemoryTranslationUnit?.Origin;
-                if (origin == TranslationUnitOrigin.Nmt || origin == TranslationUnitOrigin.MachineTranslation)
+                var unit = candidate?.MemoryTranslationUnit;
+                if (unit == null)
+                {
+                    continue;
+                }
+
+                if ((unit.Origin == TranslationUnitOrigin.Nmt || unit.Origin == TranslationUnitOrigin.MachineTranslation) &&
+                    !string.IsNullOrWhiteSpace(unit.OriginSystem) &&
+                    IsOurPluginOriginSystem(unit.OriginSystem))
                 {
                     return candidate;
                 }
             }
 
-            return lookupResults[0];
+            for (var i = 0; i < lookupResults.Count; i++)
+            {
+                var candidate = lookupResults[i];
+                var unit = candidate?.MemoryTranslationUnit;
+                if (unit == null)
+                {
+                    continue;
+                }
+
+                if ((unit.Origin == TranslationUnitOrigin.Nmt || unit.Origin == TranslationUnitOrigin.MachineTranslation) &&
+                    string.IsNullOrWhiteSpace(unit.OriginSystem))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
+        private static bool IsOurPluginOriginSystem(string originSystem)
+        {
+            if (string.IsNullOrWhiteSpace(originSystem))
+            {
+                return false;
+            }
+
+            var trimmed = originSystem.Trim();
+            if (trimmed.StartsWith("Trados LLM Provider", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            foreach (LlmProviderKind kind in Enum.GetValues(typeof(LlmProviderKind)))
+            {
+                var trPrefix = LlmProviderDefaults.GetDisplayName(kind, ProviderSettings.DefaultUiLanguage) + " (";
+                var enPrefix = LlmProviderDefaults.GetDisplayName(kind, ProviderSettings.EnglishUiLanguage) + " (";
+                if (trimmed.StartsWith(trPrefix, StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.StartsWith(enPrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static object GetInternalDocument(object document)

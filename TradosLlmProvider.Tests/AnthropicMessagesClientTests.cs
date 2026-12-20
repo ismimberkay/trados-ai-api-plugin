@@ -56,7 +56,7 @@ namespace TradosLlmProvider.Tests
                         TargetLanguage = "Turkish",
                         SystemPrompt = "Translate only."
                     },
-                    CancellationToken.None).ConfigureAwait(false);
+                    CancellationToken.None);
 
                 Assert.Equal("Merhaba dünya", response.TranslatedText);
                 Assert.Equal("claude-sonnet-5-5", response.Model);
@@ -99,11 +99,11 @@ namespace TradosLlmProvider.Tests
             using (var httpClient = new HttpClient(handler))
             using (var client = new AnthropicMessagesTranslationClient(options, httpClient))
             {
-                await client.TranslateAsync(CreateRequest(), CancellationToken.None).ConfigureAwait(false);
+                await client.TranslateAsync(CreateRequest(), CancellationToken.None);
             }
 
             var payload = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(capturedBody);
-            Assert.True(Convert.ToInt32(payload["max_tokens"]) > 0);
+            Assert.Equal(4096, Convert.ToInt32(payload["max_tokens"]));
         }
 
         [Fact]
@@ -119,7 +119,7 @@ namespace TradosLlmProvider.Tests
             using (var httpClient = new HttpClient(handler))
             using (var client = new AnthropicMessagesTranslationClient(CreateOptions(), httpClient))
             {
-                var response = await client.TranslateAsync(CreateRequest(), CancellationToken.None).ConfigureAwait(false);
+                var response = await client.TranslateAsync(CreateRequest(), CancellationToken.None);
                 Assert.Equal("Merhaba dünya", response.TranslatedText);
             }
         }
@@ -144,7 +144,7 @@ namespace TradosLlmProvider.Tests
             using (var client = new AnthropicMessagesTranslationClient(options, httpClient))
             {
                 await Assert.ThrowsAnyAsync<HttpRequestException>(
-                    () => client.TranslateAsync(CreateRequest(), CancellationToken.None)).ConfigureAwait(false);
+                    () => client.TranslateAsync(CreateRequest(), CancellationToken.None));
             }
 
             Assert.Equal(1, callCount);

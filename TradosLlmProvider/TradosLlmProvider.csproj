@@ -14,7 +14,8 @@
     <Deterministic>true</Deterministic>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>TradosLlmProvider.snk</AssemblyOriginatorKeyFile>
-    <TradosStudioDir>$(TRADOS_STUDIO18_DIR)</TradosStudioDir>
+    <TradosStudioDir Condition="'$(TradosStudioDir)' == ''">$(TRADOS_STUDIO18_DIR)</TradosStudioDir>
+    <TradosStudioDir Condition="'$(TradosStudioDir)' == ''">C:\Program Files (x86)\Trados\Trados Studio\Studio18</TradosStudioDir>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
@@ -28,7 +29,8 @@
     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
-    <DebugType>pdbonly</DebugType>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
     <DefineConstants>TRACE</DefineConstants>
@@ -139,11 +141,9 @@
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <Target Name="RequireFullFrameworkMSBuild" BeforeTargets="PrepareForBuild" Condition="'$(MSBuildRuntimeType)' == 'Core'">
-    <Error Text="TradosLlmProvider contains WPF XAML and must be built with Visual Studio MSBuild (msbuild.exe), not dotnet build. Build with: msbuild TradosLlmProvider.sln /restore /p:Configuration=Debug, then run: dotnet test --no-build" />
+    <Error Text="TradosLlmProvider contains WPF XAML and must be built with Visual Studio MSBuild (msbuild.exe), not dotnet build. For a full build, .sdlplugin package, and test run, use: .\BuildPlugin.ps1 -Configuration Debug -RunTests (or run .\BuildPlugin.ps1 -Configuration Debug once before manual msbuild + dotnet test --no-build so TradosLlmProvider.sdlplugin exists)." />
   </Target>
   <Target Name="ValidateTradosStudioDir" BeforeTargets="ResolveReferences">
-    <Error Condition="'$(TradosStudioDir)' == ''"
-           Text="TRADOS_STUDIO18_DIR environment variable is not defined." />
     <Error Condition="!Exists('$(TradosStudioDir)\Sdl.Core.PluginFramework.dll')"
            Text="Sdl.Core.PluginFramework.dll not found. Check TRADOS_STUDIO18_DIR: $(TradosStudioDir)" />
   </Target>

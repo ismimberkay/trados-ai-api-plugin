@@ -45,11 +45,11 @@ namespace TradosLlmProvider.UI
         }
     }
 
-    public sealed class ApiKeyVisibilityTextConverter : IValueConverter
+    public sealed class StringToBooleanConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            return value is bool flag && flag ? "Gizle" : "Göster";
+            return !string.IsNullOrWhiteSpace(value as string);
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -73,8 +73,12 @@ namespace TradosLlmProvider.UI
                 return false;
             }
 
-            return string.Equals(value.ToString(), parameterText, StringComparison.OrdinalIgnoreCase) ||
-                   value is LlmProviderKind kind && kind == LlmProviderDefaults.ParseKind(parameterText);
+            if (value is LlmProviderKind kind)
+            {
+                return ProviderSettings.TryParseProviderKind(parameterText, out var parsed) && kind == parsed;
+            }
+
+            return string.Equals(value.ToString(), parameterText, StringComparison.OrdinalIgnoreCase);
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -86,7 +90,9 @@ namespace TradosLlmProvider.UI
 
             if (targetType == typeof(LlmProviderKind) || targetType == typeof(LlmProviderKind?))
             {
-                return LlmProviderDefaults.ParseKind(parameter.ToString());
+                return ProviderSettings.TryParseProviderKind(parameter.ToString(), out var parsed)
+                    ? (object)parsed
+                    : Binding.DoNothing;
             }
 
             return Binding.DoNothing;

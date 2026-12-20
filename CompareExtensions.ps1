@@ -5,14 +5,18 @@ $roamingAlt = Join-Path $env:APPDATA "Trados\Trados Studio\18"
 $local = Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\Studio18"
 $localAlt = Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\18"
 
-$studioRoots = @($roaming, $roamingAlt, $local, $localAlt) | Where-Object { Test-Path -LiteralPath $_ }
+$studioRoots = @(@($roaming, $roamingAlt, $local, $localAlt) | Where-Object { Test-Path -LiteralPath $_ })
 
 Write-Host "=== Studio data roots found ==="
+if ($studioRoots.Count -eq 0) {
+    Write-Host "No Trados Studio 18 user plugin directories found."
+    return
+}
 foreach ($r in $studioRoots) { Write-Host "  $r" }
 
 Write-Host ""
 Write-Host "=== Our plugin.xml (as installed in Unpacked) ==="
-$ourXml = Get-ChildItem -Path $studioRoots -Recurse -Filter "TradosLlmProvider.plugin.xml" -ErrorAction SilentlyContinue |
+$ourXml = Get-ChildItem -LiteralPath $studioRoots -Recurse -Filter "TradosLlmProvider.plugin.xml" -ErrorAction SilentlyContinue |
     Select-Object -First 1
 if ($ourXml) {
     Write-Host "Path: $($ourXml.FullName)"
@@ -23,7 +27,7 @@ if ($ourXml) {
 
 Write-Host ""
 Write-Host "=== Working OpenAI provider plugin.xml (reference) ==="
-$refXml = Get-ChildItem -Path $studioRoots -Recurse -Filter "*.plugin.xml" -ErrorAction SilentlyContinue |
+$refXml = Get-ChildItem -LiteralPath $studioRoots -Recurse -Filter "*.plugin.xml" -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match "OpenAI" } | Select-Object -First 1
 if ($refXml) {
     Write-Host "Path: $($refXml.FullName)"
@@ -34,7 +38,7 @@ if ($refXml) {
 
 Write-Host ""
 Write-Host "=== Working Language Weaver plugin.xml (second reference) ==="
-$refXml2 = Get-ChildItem -Path $studioRoots -Recurse -Filter "*.plugin.xml" -ErrorAction SilentlyContinue |
+$refXml2 = Get-ChildItem -LiteralPath $studioRoots -Recurse -Filter "*.plugin.xml" -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match "Weaver" } | Select-Object -First 1
 if ($refXml2) {
     Write-Host "Path: $($refXml2.FullName)"
@@ -45,7 +49,7 @@ if ($refXml2) {
 
 Write-Host ""
 Write-Host "=== Studio log files (most recent 10) ==="
-$logs = Get-ChildItem -Path $studioRoots -Recurse -Include "*.log" -ErrorAction SilentlyContinue |
+$logs = Get-ChildItem -LiteralPath $studioRoots -Recurse -Filter "*.log" -File -ErrorAction SilentlyContinue |
     Sort-Object LastWriteTime -Descending | Select-Object -First 10
 foreach ($l in $logs) { Write-Host "  $($l.LastWriteTime)  $($l.FullName)" }
 

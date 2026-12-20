@@ -9,32 +9,120 @@ namespace TradosLlmProvider.Quality
     public static class TranslationOutputCleaner
     {
         private static readonly Regex CodeFenceRegex = new Regex(
-            "^```(?:[A-Za-z0-9_-]+)?\\s*(.*?)\\s*```$",
-            RegexOptions.Compiled | RegexOptions.Singleline);
+            "^```(?:[A-Za-z0-9_-]+[ \\t]*\\r?\\n)?(.*?)```$",
+            RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
         private static readonly Regex PrefixRegex = new Regex(
-            "^(?:Çeviri|Translation)\\s*:\\s*",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+            "^(?:Çev[iİ]r[iİ]|Translation|Translated\\s+text)\\s*:\\s*",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        private static readonly Regex PreambleRegex = new Regex(
+            "^(?:(?:Sure,?\\s*)?Here(?:'s|\\s+is)\\s+(?:the\\s+)?(?:[A-Za-z]+\\s+)?translation|[iİ]şte\\s+çev[iİ]r[iİ])\\s*:\\s*",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public static string Clean(string value)
         {
+            return Clean(value, null);
+        }
+
+        public static string Clean(string value, string sourceText)
+        {
             var result = (value ?? string.Empty).Trim();
-            var fenceMatch = CodeFenceRegex.Match(result);
-            if (fenceMatch.Success)
+            if (result.Length == 0)
             {
-                result = fenceMatch.Groups[1].Value.Trim();
+                return string.Empty;
             }
 
-            result = PrefixRegex.Replace(result, string.Empty).Trim();
+            var trimmedSource = (sourceText ?? string.Empty).Trim();
+            var sourceHasPrefix = trimmedSource.Length > 0 &&
+                                  (PrefixRegex.IsMatch(trimmedSource) || PreambleRegex.IsMatch(trimmedSource));
+            var sourceIsQuoted = IsQuotedText(trimmedSource);
 
-            if (result.Length >= 2 &&
-                ((result[0] == '"' && result[result.Length - 1] == '"') ||
-                 (result[0] == '“' && result[result.Length - 1] == '”')))
+            result = UnwrapCodeFence(result);
+
+            if (!sourceHasPrefix)
+            {
+                result = StripLeadingLabel(result);
+            }
+
+            result = UnwrapCodeFence(result);
+
+            if (!sourceHasPrefix)
+            {
+                result = StripLeadingLabel(result);
+            }
+
+            if (!sourceIsQuoted && IsSingleWrappingQuotePair(result))
             {
                 result = result.Substring(1, result.Length - 2).Trim();
             }
 
             return result;
+        }
+
+        private static string UnwrapCodeFence(string value)
+        {
+            var fenceMatch = CodeFenceRegex.Match(value);
+            if (!fenceMatch.Success)
+            {
+                return value;
+            }
+
+            var body = fenceMatch.Groups[1].Value;
+            if (body.IndexOf("```", StringComparison.Ordinal) >= 0)
+            {
+                return value;
+            }
+
+            return body.Trim();
+        }
+
+        private static string StripLeadingLabel(string value)
+        {
+            var stripped = PreambleRegex.Replace(value, string.Empty).Trim();
+            stripped = PrefixRegex.Replace(stripped, string.Empty).Trim();
+            return stripped;
+        }
+
+        private static bool IsQuotedText(string text)
+        {
+            if (text.Length < 2)
+            {
+                return false;
+            }
+
+            var first = text[0];
+            var last = text[text.Length - 1];
+            return (first == '"' && last == '"') ||
+                   (first == '“' && last == '”') ||
+                   (first == '«' && last == '»') ||
+                   (first == '„' && last == '“') ||
+                   (first == '»' && last == '«') ||
+                   (first == '「' && last == '」') ||
+                   (first == '『' && last == '』');
+        }
+
+        private static bool IsSingleWrappingQuotePair(string text)
+        {
+            if (text.Length < 2)
+            {
+                return false;
+            }
+
+            var first = text[0];
+            var last = text[text.Length - 1];
+            if (first == '"' && last == '"')
+            {
+                return text.IndexOf('"', 1, text.Length - 2) < 0;
+            }
+
+            if (first == '“' && last == '”')
+            {
+                return text.IndexOf('“', 1, text.Length - 2) < 0 &&
+                       text.IndexOf('”', 1, text.Length - 2) < 0;
+            }
+
+            return false;
         }
     }
 
@@ -54,17 +142,37 @@ namespace TradosLlmProvider.Quality
             string model,
             string prompt)
         {
-            var raw = string.Join(
-                "\u001F",
+            return Create(sourceText, sourceLanguage, targetLanguage, model, prompt, null);
+        }
+
+        public static TranslationCacheKey Create(
+            string sourceText,
+            string sourceLanguage,
+            string targetLanguage,
+            string model,
+            string prompt,
+            string tagSignature)
+        {
+            var fields = new[]
+            {
                 sourceText ?? string.Empty,
                 sourceLanguage ?? string.Empty,
                 targetLanguage ?? string.Empty,
                 model ?? string.Empty,
-                prompt ?? string.Empty);
+                prompt ?? string.Empty,
+                tagSignature ?? string.Empty
+            };
+            var builder = new StringBuilder();
+            for (var i = 0; i < fields.Length; i++)
+            {
+                builder.Append(fields[i].Length);
+                builder.Append(':');
+                builder.Append(fields[i]);
+            }
 
             using (var sha = SHA256.Create())
             {
-                var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
+                var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(builder.ToString()));
                 return new TranslationCacheKey(Convert.ToBase64String(hash));
             }
         }

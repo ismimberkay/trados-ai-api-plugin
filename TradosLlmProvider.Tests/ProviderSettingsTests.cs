@@ -52,6 +52,40 @@ namespace TradosLlmProvider.Tests
         }
 
         [Fact]
+        public void DeserializeState_ClampsBatchAndContextLimits()
+        {
+            var restored = ProviderSettings.DeserializeState(
+                "{\"enableBatch\":true,\"batchSize\":100,\"contextSegmentCount\":999}");
+
+            Assert.Equal(50, restored.BatchSize);
+            Assert.Equal(10, restored.ContextSegmentCount);
+        }
+
+        [Fact]
+        public void DeserializeState_ClampsMaxTokensUpperLimit()
+        {
+            var restored = ProviderSettings.DeserializeState("{\"maxTokens\":2147483647}");
+
+            Assert.Equal(393216, restored.MaxTokens);
+        }
+
+        [Fact]
+        public void CustomEndpointState_DoesNotPersistQueryOrFragmentCredentials()
+        {
+            var settings = new ProviderSettings
+            {
+                Provider = LlmProviderKind.Custom,
+                Endpoint = "https://example.com/v1/chat/completions?api_key=secret123#fragment-secret"
+            };
+
+            var state = settings.SerializeState();
+
+            Assert.DoesNotContain("secret123", state);
+            Assert.DoesNotContain("fragment-secret", state);
+            Assert.Contains("https://example.com/v1/chat/completions", state);
+        }
+
+        [Fact]
         public void Validate_ReturnsFieldErrorsForInvalidValues()
         {
             var settings = new ProviderSettings
@@ -90,6 +124,13 @@ namespace TradosLlmProvider.Tests
             Assert.Contains("Previous sentence", prompt);
             Assert.Contains("car=araba", prompt);
             Assert.DoesNotContain("{text}", prompt);
+        }
+
+        [Fact]
+        public void TryParseProviderKind_AcceptsEnglishCustomDisplayName()
+        {
+            Assert.True(ProviderSettings.TryParseProviderKind("Custom (OpenAI-compatible)", out var parsed));
+            Assert.Equal(LlmProviderKind.Custom, parsed);
         }
     }
 }

@@ -1,11 +1,19 @@
+using System;
 using TradosLlmProvider.Configuration;
 using TradosLlmProvider.UI;
 using Xunit;
 
 namespace TradosLlmProvider.Tests
 {
-    public sealed class SettingsViewModelProviderTests
+    [Collection("PluginRuntimeState")]
+    public sealed class SettingsViewModelProviderTests : IDisposable
     {
+        private readonly string _originalUiLanguage = PluginRuntimeState.ActiveUiLanguage;
+
+        public void Dispose()
+        {
+            PluginRuntimeState.ActiveUiLanguage = _originalUiLanguage;
+        }
         [Fact]
         public void ConstructorUsesConfiguredProviderAndModels()
         {

@@ -40,11 +40,25 @@ function Assert-StudioClosed {
 function Remove-InstalledPlugin {
     Assert-StudioClosed
 
+    $programDataRoot = $env:ProgramData
+
     foreach ($pkgDir in $packageDirs) {
         $installedPackage = Join-Path $pkgDir $pluginPackageFileName
         if (Test-Path -LiteralPath $installedPackage) {
-            Remove-Item -LiteralPath $installedPackage -Force
-            Write-Host "Removed package: $installedPackage"
+            $isProgramData = (-not [string]::IsNullOrWhiteSpace($programDataRoot)) -and
+                $installedPackage.StartsWith($programDataRoot, [System.StringComparison]::OrdinalIgnoreCase)
+            try {
+                Remove-Item -LiteralPath $installedPackage -Force
+                Write-Host "Removed package: $installedPackage"
+            }
+            catch {
+                if ($isProgramData -and ($_.Exception -is [System.UnauthorizedAccessException] -or $_.CategoryInfo.Reason -eq "UnauthorizedAccessException")) {
+                    Write-Warning "Skipped machine-wide path (run elevated to remove): $installedPackage"
+                }
+                else {
+                    throw
+                }
+            }
         }
     }
 
@@ -52,8 +66,20 @@ function Remove-InstalledPlugin {
         foreach ($folderName in $unpackedFolderNames) {
             $unpacked = Join-Path $unpackedRootDir $folderName
             if (Test-Path -LiteralPath $unpacked) {
-                Remove-Item -LiteralPath $unpacked -Recurse -Force
-                Write-Host "Removed unpacked folder: $unpacked"
+                $isProgramData = (-not [string]::IsNullOrWhiteSpace($programDataRoot)) -and
+                    $unpacked.StartsWith($programDataRoot, [System.StringComparison]::OrdinalIgnoreCase)
+                try {
+                    Remove-Item -LiteralPath $unpacked -Recurse -Force
+                    Write-Host "Removed unpacked folder: $unpacked"
+                }
+                catch {
+                    if ($isProgramData -and ($_.Exception -is [System.UnauthorizedAccessException] -or $_.CategoryInfo.Reason -eq "UnauthorizedAccessException")) {
+                        Write-Warning "Skipped machine-wide path (run elevated to remove): $unpacked"
+                    }
+                    else {
+                        throw
+                    }
+                }
             }
         }
     }
@@ -73,17 +99,21 @@ if ([string]::IsNullOrWhiteSpace($studioDir)) {
         $env:TRADOS_STUDIO18_DIR = $studioDir
     }
 }
-if ([string]::IsNullOrWhiteSpace($studioDir) -or -not (Test-Path $studioDir)) {
+if ([string]::IsNullOrWhiteSpace($studioDir)) {
+    $studioDir = "C:\Program Files (x86)\Trados\Trados Studio\Studio18"
+    $env:TRADOS_STUDIO18_DIR = $studioDir
+}
+if ([string]::IsNullOrWhiteSpace($studioDir) -or -not (Test-Path -LiteralPath $studioDir)) {
     throw "TRADOS_STUDIO18_DIR is not defined or directory does not exist: '$studioDir'"
 }
 
 # Locate MSBuild via vswhere
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vswhere)) {
+if (-not (Test-Path -LiteralPath $vswhere)) {
     throw "vswhere.exe not found at '$vswhere'"
 }
-$msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
-if ([string]::IsNullOrWhiteSpace($msbuild) -or -not (Test-Path $msbuild)) {
+$msbuild = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
+if ([string]::IsNullOrWhiteSpace($msbuild) -or -not (Test-Path -LiteralPath $msbuild)) {
     throw "MSBuild.exe not found via vswhere."
 }
 
@@ -103,14 +133,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "MSBuild failed with exit code $LASTEXITCODE"
 }
 
-if ($RunTests) {
-    $testProject = Join-Path $repoRoot "TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj"
-    & dotnet test $testProject --no-build --configuration $Configuration
-    if ($LASTEXITCODE -ne 0) {
-        throw "Unit tests failed with exit code $LASTEXITCODE"
-    }
-}
-
 $dllPath = Join-Path $outputDir "TradosLlmProvider.dll"
 $pluginXmlSourcePath = Join-Path $projectDir "TradosLlmProvider.plugin.xml"
 $pluginXmlPath = Join-Path $outputDir "TradosLlmProvider.plugin.xml"
@@ -119,7 +141,7 @@ $resxPath = Join-Path $projectDir "PluginResources.resx"
 $pluginResourcesPath = Join-Path $outputDir "TradosLlmProvider.plugin.resources"
 
 foreach ($required in @($dllPath, $pluginXmlSourcePath, $packageManifestPath, $resxPath)) {
-    if (-not (Test-Path $required)) {
+    if (-not (Test-Path -LiteralPath $required)) {
         throw "Required file not found: $required"
     }
 }
@@ -133,13 +155,34 @@ if ([string]::IsNullOrWhiteSpace($publicKeyToken)) {
 $assemblyVersion = $assemblyName.Version.ToString()
 $escapedVersion = [Regex]::Escape($assemblyVersion)
 $pluginXml = [System.IO.File]::ReadAllText($pluginXmlSourcePath)
-$ownIdentityPattern = '(TradosLlmProvider, Version=' + $escapedVersion + ', Culture=neutral, PublicKeyToken=)([0-9a-fA-F]{16}|null)'
-$pluginXml = [Text.RegularExpressions.Regex]::Replace($pluginXml, $ownIdentityPattern, ('${1}' + $publicKeyToken))
-if ($pluginXml -match ('TradosLlmProvider, Version=' + $escapedVersion + ', Culture=neutral, PublicKeyToken=null')) {
-    throw "Generated plug-in XML still contains an unsigned TradosLlmProvider identity."
+[xml]$pluginXmlDoc = $pluginXml
+$pluginXmlVersion = $pluginXmlDoc.plugin.version
+if ($pluginXmlVersion -ne $assemblyVersion) {
+    throw "TradosLlmProvider.plugin.xml version '$pluginXmlVersion' does not match assembly version '$assemblyVersion'."
 }
-if (-not ($pluginXml -match "PublicKeyToken=$publicKeyToken")) {
-    throw "Generated plug-in XML does not contain expected PublicKeyToken=$publicKeyToken."
+$identityScanPattern = 'TradosLlmProvider,\s*Version=([^,\s"]+),\s*Culture=neutral,\s*PublicKeyToken=([0-9a-fA-F]{16}|null)'
+$identityMatches = [Text.RegularExpressions.Regex]::Matches($pluginXml, $identityScanPattern)
+if ($identityMatches.Count -eq 0) {
+    throw "TradosLlmProvider.plugin.xml does not contain any TradosLlmProvider assembly identities."
+}
+foreach ($m in $identityMatches) {
+    if ($m.Groups[1].Value -ne $assemblyVersion) {
+        throw "TradosLlmProvider.plugin.xml contains stale extension assembly version '$($m.Groups[1].Value)' (expected '$assemblyVersion')."
+    }
+}
+$ownIdentityPattern = '(TradosLlmProvider,\s*Version=' + $escapedVersion + ',\s*Culture=neutral,\s*PublicKeyToken=)([0-9a-fA-F]{16}|null)'
+$pluginXml = [Text.RegularExpressions.Regex]::Replace($pluginXml, $ownIdentityPattern, ('${1}' + $publicKeyToken))
+$updatedIdentityMatches = [Text.RegularExpressions.Regex]::Matches($pluginXml, $identityScanPattern)
+if ($updatedIdentityMatches.Count -ne $identityMatches.Count) {
+    throw "Generated plug-in XML identity count changed unexpectedly (expected $($identityMatches.Count), found $($updatedIdentityMatches.Count))."
+}
+foreach ($m in $updatedIdentityMatches) {
+    if ($m.Groups[2].Value -eq "null") {
+        throw "Generated plug-in XML still contains an unsigned TradosLlmProvider identity."
+    }
+    if ($m.Groups[2].Value -ne $publicKeyToken) {
+        throw "Generated plug-in XML does not contain expected PublicKeyToken=$publicKeyToken (found '$($m.Groups[2].Value)')."
+    }
 }
 [System.IO.File]::WriteAllText($pluginXmlPath, $pluginXml, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "Generated signed plug-in identity with PublicKeyToken=$publicKeyToken"
@@ -147,16 +190,20 @@ Write-Host "Generated signed plug-in identity with PublicKeyToken=$publicKeyToke
 # Compile PluginResources.resx -> TradosLlmProvider.plugin.resources
 Add-Type -AssemblyName System.Windows.Forms
 $resxReader = New-Object System.Resources.ResXResourceReader($resxPath)
-$resWriter = New-Object System.Resources.ResourceWriter($pluginResourcesPath)
 try {
-    foreach ($entry in $resxReader) {
-        $resWriter.AddResource([string]$entry.Key, $entry.Value)
+    $resWriter = New-Object System.Resources.ResourceWriter($pluginResourcesPath)
+    try {
+        foreach ($entry in $resxReader) {
+            $resWriter.AddResource([string]$entry.Key, $entry.Value)
+        }
+        $resWriter.Generate()
     }
-    $resWriter.Generate()
+    finally {
+        $resWriter.Close()
+    }
 }
 finally {
     $resxReader.Close()
-    $resWriter.Close()
 }
 
 # Load Studio 18 PluginFramework + PackageSupport
@@ -174,10 +221,13 @@ $productVersions["TradosStudio"] = [Version]"18.0.0.0"
 if (-not $manifest.IsValid($productVersions)) {
     throw "PackageManifest is not valid for TradosStudio 18.0.0.0: $($manifest.ErrorMessages -join '; ')"
 }
+if ($manifest.Version.ToString() -ne $assemblyVersion) {
+    throw "pluginpackage.manifest.xml version '$($manifest.Version)' does not match assembly version '$assemblyVersion'."
+}
 
 $packagePath = Join-Path $outputDir "TradosLlmProvider.sdlplugin"
-if (Test-Path $packagePath) {
-    Remove-Item $packagePath -Force
+if (Test-Path -LiteralPath $packagePath) {
+    Remove-Item -LiteralPath $packagePath -Force
 }
 
 $package = New-Object Sdl.Core.PluginFramework.PackageSupport.PluginPackage($packagePath, [System.IO.FileAccess]::ReadWrite)
@@ -216,18 +266,68 @@ finally {
     $verifyPkg.Close()
 }
 
+if ($RunTests) {
+    $testProject = Join-Path $repoRoot "TradosLlmProvider.Tests\TradosLlmProvider.Tests.csproj"
+    & dotnet test $testProject --no-build --configuration $Configuration
+    if ($LASTEXITCODE -ne 0) {
+        throw "Unit tests failed with exit code $LASTEXITCODE"
+    }
+}
+
 if ($Install -or $CleanInstall) {
     if ($CleanInstall) {
         Remove-InstalledPlugin
     }
     else {
         Assert-StudioClosed
-        $roamingUnpackedRoot = Join-Path $env:APPDATA "Trados\Trados Studio\$studioMajorFolder\Plugins\Unpacked"
-        foreach ($folderName in $unpackedFolderNames) {
-            $unpacked = Join-Path $roamingUnpackedRoot $folderName
-            if (Test-Path -LiteralPath $unpacked) {
-                Remove-Item -LiteralPath $unpacked -Recurse -Force
-                Write-Host "Removed stale unpacked folder: $unpacked"
+
+        $programDataRoot = $env:ProgramData
+        $stalePackageDirs = @(
+            (Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\$studioMajorFolder\Plugins\Packages"),
+            (Join-Path $env:APPDATA "Trados\Trados Studio\Studio$studioMajorFolder\Plugins\Packages"),
+            (Join-Path $env:LOCALAPPDATA "Trados\Trados Studio\Studio$studioMajorFolder\Plugins\Packages"),
+            (Join-Path $env:ProgramData "Trados\Trados Studio\$studioMajorFolder\Plugins\Packages"),
+            (Join-Path $env:ProgramData "Trados\Trados Studio\Studio$studioMajorFolder\Plugins\Packages")
+        )
+        foreach ($pkgDir in $stalePackageDirs) {
+            $stalePackage = Join-Path $pkgDir $pluginPackageFileName
+            if (Test-Path -LiteralPath $stalePackage) {
+                $isProgramData = (-not [string]::IsNullOrWhiteSpace($programDataRoot)) -and
+                    $pkgDir.StartsWith($programDataRoot, [System.StringComparison]::OrdinalIgnoreCase)
+                try {
+                    Remove-Item -LiteralPath $stalePackage -Force
+                    Write-Host "Removed stale package: $stalePackage"
+                }
+                catch {
+                    if ($isProgramData -and ($_.Exception -is [System.UnauthorizedAccessException] -or $_.CategoryInfo.Reason -eq "UnauthorizedAccessException")) {
+                        Write-Warning "Skipped machine-wide package (run elevated to remove): $stalePackage"
+                    }
+                    else {
+                        throw
+                    }
+                }
+            }
+        }
+
+        foreach ($unpackedRoot in $unpackedRootDirs) {
+            foreach ($folderName in $unpackedFolderNames) {
+                $unpacked = Join-Path $unpackedRoot $folderName
+                if (Test-Path -LiteralPath $unpacked) {
+                    $isProgramData = (-not [string]::IsNullOrWhiteSpace($programDataRoot)) -and
+                        $unpacked.StartsWith($programDataRoot, [System.StringComparison]::OrdinalIgnoreCase)
+                    try {
+                        Remove-Item -LiteralPath $unpacked -Recurse -Force
+                        Write-Host "Removed stale unpacked folder: $unpacked"
+                    }
+                    catch {
+                        if ($isProgramData -and ($_.Exception -is [System.UnauthorizedAccessException] -or $_.CategoryInfo.Reason -eq "UnauthorizedAccessException")) {
+                            Write-Warning "Skipping ProgramData unpacked folder (requires administrator privileges): $unpacked"
+                        }
+                        else {
+                            throw
+                        }
+                    }
+                }
             }
         }
     }
