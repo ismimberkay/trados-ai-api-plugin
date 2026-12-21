@@ -345,3 +345,7 @@ Uses `MAJOR.MINOR.PATCH.BUILD` kept synchronized across `AssemblyVersion`, `Asse
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+---
+
+[berkaymanci.cloud](https://berkaymanci.cloud/)
