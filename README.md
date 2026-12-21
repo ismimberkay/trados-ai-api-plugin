@@ -5,6 +5,11 @@
 [![Tests](https://img.shields.io/badge/tests-320%2B%20passing-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
+<p align="center">
+  <a href="https://berkaymanci.cloud/"><img src="https://img.shields.io/badge/WEB-berkaymanci.cloud-0F172A?style=for-the-badge&labelColor=1E293B" alt="berkaymanci.cloud" /></a>
+  <a href="mailto:contact@berkaymanci.cloud"><img src="https://img.shields.io/badge/MAIL-contact%40berkaymanci.cloud-2563EB?style=for-the-badge&labelColor=1E293B" alt="contact@berkaymanci.cloud" /></a>
+</p>
+
 **Bring fast, low-cost LLMs like DeepSeek—plus Claude, OpenAI, or 100% offline local models (Ollama / LM Studio)—directly into RWS Trados Studio.**
 
 Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. **Trados LLM Provider** is a free, open-source **BYOK (Bring Your Own Key)** translation provider built for real-world translation volume: sub-second segment responses, inline tag protection, glossary injection, style presets, and zero middleman servers.
@@ -345,7 +350,3 @@ Uses `MAJOR.MINOR.PATCH.BUILD` kept synchronized across `AssemblyVersion`, `Asse
 ## License
 
 MIT — see [LICENSE](LICENSE).
-
----
-
-[berkaymanci.cloud](https://berkaymanci.cloud/)
