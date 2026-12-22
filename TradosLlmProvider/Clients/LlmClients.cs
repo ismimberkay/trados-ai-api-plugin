@@ -156,6 +156,8 @@ namespace TradosLlmProvider.Clients
         public bool AllowInsecureEndpoint { get; set; }
         public bool RequireApiKey { get; set; } = true;
         public string AllowedHost { get; set; }
+        public bool? SendTemperature { get; set; }
+        public string ApiVersion { get; set; }
     }
 
     public sealed class NonRetryableHttpRequestException : HttpRequestException
@@ -192,7 +194,9 @@ namespace TradosLlmProvider.Clients
                 MaxTokens = options.MaxTokens,
                 AllowInsecureEndpoint = options.AllowInsecureEndpoint,
                 RequireApiKey = options.RequireApiKey,
-                AllowedHost = options.AllowedHost
+                AllowedHost = options.AllowedHost,
+                SendTemperature = options.SendTemperature,
+                ApiVersion = options.ApiVersion
             };
 
             if (httpClient == null)
@@ -344,7 +348,6 @@ namespace TradosLlmProvider.Clients
             var payload = new Dictionary<string, object>
             {
                 ["model"] = Options.Model,
-                ["temperature"] = Options.Temperature,
                 ["stream"] = false,
                 ["messages"] = new object[]
                 {
@@ -360,6 +363,11 @@ namespace TradosLlmProvider.Clients
                     }
                 }
             };
+
+            if (Options.SendTemperature != false)
+            {
+                payload["temperature"] = Options.Temperature;
+            }
 
             if (Options.MaxTokens.HasValue && Options.MaxTokens.Value > 0)
             {
@@ -736,7 +744,7 @@ namespace TradosLlmProvider.Clients
 
         protected override Dictionary<string, object> CreatePayload(ChatTranslationRequest request)
         {
-            return new Dictionary<string, object>
+            var payload = new Dictionary<string, object>
             {
                 ["model"] = Options.Model,
                 ["instructions"] = ResolveSystemPrompt(request),
@@ -744,6 +752,13 @@ namespace TradosLlmProvider.Clients
                 ["max_output_tokens"] = Math.Max(16, EffectiveMaxTokens),
                 ["store"] = false
             };
+
+            if (Options.SendTemperature == true)
+            {
+                payload["temperature"] = Options.Temperature;
+            }
+
+            return payload;
         }
 
         protected override void ConfigureHeaders(HttpRequestMessage request)
@@ -880,7 +895,7 @@ namespace TradosLlmProvider.Clients
 
         protected override Dictionary<string, object> CreatePayload(ChatTranslationRequest request)
         {
-            return new Dictionary<string, object>
+            var payload = new Dictionary<string, object>
             {
                 ["model"] = Options.Model,
                 ["system"] = ResolveSystemPrompt(request),
@@ -894,12 +909,21 @@ namespace TradosLlmProvider.Clients
                     }
                 }
             };
+
+            if (Options.SendTemperature == true)
+            {
+                payload["temperature"] = Options.Temperature;
+            }
+
+            return payload;
         }
 
         protected override void ConfigureHeaders(HttpRequestMessage request)
         {
             request.Headers.Add("x-api-key", Options.ApiKey);
-            request.Headers.Add("anthropic-version", ApiVersion);
+            request.Headers.Add(
+                "anthropic-version",
+                !string.IsNullOrWhiteSpace(Options.ApiVersion) ? Options.ApiVersion : ApiVersion);
         }
 
         protected override ChatTranslationResponse ParseSuccess(JavaScriptSerializer serializer, string responseBody)

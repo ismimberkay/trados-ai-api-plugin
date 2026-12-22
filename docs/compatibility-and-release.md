@@ -117,7 +117,7 @@ Kaldırma komutu plugin paketini ve unpacked klasörlerini siler. API anahtarlar
 
 ### İlk açılış uyarısı ("Unsigned Trados Studio Plug-in Found")
 
-Eklenti RWS AppStore yerine doğrudan GitHub sürümünden dağıtıldığı için Trados Studio ilk açılışta *"Unsigned Trados Studio Plug-in Found"* uyarısını gösterir. Bu beklenen bir davranıştır; eklentinin yüklenmesi için **Yes** seçeneğiyle onaylanmalıdır. Assembly güçlü adla (`TradosLlmProvider.snk`) imzalıdır, ancak RWS AppStore paket imzası yalnızca AppStore dağıtım kanalında eklenir.
+`TradosLlmProvider.dll` derlemesi güçlü adla (`TradosLlmProvider.snk`, `PublicKeyToken=121b00563e2c9bcf`) imzalıdır, ancak `.sdlplugin` paketi RWS AppStore yerine doğrudan GitHub üzerinden dağıtıldığı için RWS AppStore paket imzası taşımaz. Bu nedenle Trados Studio ilk açılışta *"Unsigned Trados Studio Plug-in Found"* uyarısını gösterir; eklentinin yüklenmesi için **Yes** seçeneğiyle onaylanmalıdır.
 
 ## Manuel test kontrol listesi
 
@@ -204,6 +204,10 @@ Aynı sürüm dört yerde eşit tutulmalıdır:
 - `Properties\AssemblyInfo.cs` içindeki `AssemblyFileVersion`
 - `TradosLlmProvider.plugin.xml` içindeki `version`
 - `pluginpackage.manifest.xml` içindeki `Version`
+
+### Ön Sürüm (Pre-Release) Kuralı
+
+Ara sürümler veya büyük mimari/refactor değişiklikleri içeren paketler, `Latest` olarak yayınlanmadan önce GitHub üzerinde **Pre-release** olarak etiketlenip yayınlanmalıdır (ör. `v1.3.0-rc.1` veya `v1.3.0-beta.1`). Bu sırada dört dosyadaki sayısal derleme/manifest sürümleri (`MAJOR.MINOR.PATCH.BUILD`, ör. `1.3.0.0`) birbirine eşit tutulur; gerçek Studio oturumunda doğrulandıktan sonra kararlı etiket (`v1.3.0`) `Latest` olarak yayınlanır. Sürüm notları için [`docs/release-notes-template.md`](release-notes-template.md) şablonu kullanılır.
 
 ## RWS AppStore hazırlık notları
 

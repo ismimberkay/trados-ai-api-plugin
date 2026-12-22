@@ -152,6 +152,20 @@ namespace TradosLlmProvider.Tests
         }
 
         [Fact]
+        public void InstallOrUpdateHelperScript_ChecksStudioProcessAndCleansBothUnpackedFolderNames()
+        {
+            var script = File.ReadAllText(ProjectFile("InstallOrUpdate.cmd"));
+
+            Assert.Contains("SDLTradosStudio.exe", script);
+            Assert.Contains("TradosLlmProvider.sdlplugin", script);
+            Assert.Contains("%APPDATA%\\Trados\\Trados Studio\\18\\Plugins\\Packages", script);
+            Assert.Contains("%APPDATA%\\Trados\\Trados Studio\\18\\Plugins\\Unpacked", script);
+            Assert.Contains("%LOCALAPPDATA%\\Trados\\Trados Studio\\18\\Plugins\\Unpacked", script);
+            Assert.Contains("TradosLlmProvider", script);
+            Assert.Contains("Trados LLM Provider", script);
+        }
+
+        [Fact]
         public void DiagnosticScriptsFailClearlyWhenRequiredArtifactsAreMissing()
         {
             var probe = File.ReadAllText(ProjectFile("tools", "ProbeTypeResolution.ps1"));

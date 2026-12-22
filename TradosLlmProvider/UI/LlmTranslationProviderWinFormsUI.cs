@@ -44,7 +44,7 @@ namespace TradosLlmProvider.UI
         {
             var defaultSettings = new ProviderSettings();
             var uri = defaultSettings.ToUri();
-            var existingKey = DpapiSecretStore.LoadApiKey(uri, credentialStore, defaultSettings.Endpoint);
+            var existingKey = DpapiSecretStore.LoadApiKey(uri, credentialStore, defaultSettings.Endpoint, allowLegacyCustomFallback: true);
 
             var result = RunSettingsDialog(owner, defaultSettings, existingKey, credentialStore, isCredentialPrompt: false);
             if (result == null || !result.Accepted || result.Settings == null)
@@ -72,7 +72,7 @@ namespace TradosLlmProvider.UI
             var snapshot = llmProvider.GetSnapshot();
             var existingKey = !string.IsNullOrWhiteSpace(snapshot.ApiKey)
                 ? snapshot.ApiKey
-                : DpapiSecretStore.LoadApiKey(snapshot.Settings.ToUri(), credentialStore, snapshot.Settings.Endpoint);
+                : DpapiSecretStore.LoadApiKey(snapshot.Settings.ToUri(), credentialStore, snapshot.Settings.Endpoint, allowLegacyCustomFallback: true);
 
             var result = RunSettingsDialog(owner, snapshot.Settings, existingKey, credentialStore, isCredentialPrompt: false);
             if (result == null || !result.Accepted || result.Settings == null)
@@ -113,7 +113,7 @@ namespace TradosLlmProvider.UI
             }
 
             var settings = ProviderSettings.DeserializeState(translationProviderState, expectedProvider);
-            var existingKey = DpapiSecretStore.LoadApiKey(translationProviderUri, credentialStore, settings.Endpoint);
+            var existingKey = DpapiSecretStore.LoadApiKey(translationProviderUri, credentialStore, settings.Endpoint, allowLegacyCustomFallback: true);
 
             var result = RunSettingsDialog(owner, settings, existingKey, credentialStore, isCredentialPrompt: true);
             if (result == null || !result.Accepted || result.Settings == null)
@@ -170,7 +170,7 @@ namespace TradosLlmProvider.UI
                 var defaults = LlmProviderDefaults.For(kind);
                 var uri = new Uri(ProviderSettings.UriScheme + "://" + defaults.UriHost);
                 var effectiveEndpoint = kind == LlmProviderKind.Custom ? endpoint : defaults.Endpoint;
-                return DpapiSecretStore.LoadApiKey(uri, credentialStore, effectiveEndpoint);
+                return DpapiSecretStore.LoadApiKey(uri, credentialStore, effectiveEndpoint, allowLegacyCustomFallback: true);
             };
         }
     }

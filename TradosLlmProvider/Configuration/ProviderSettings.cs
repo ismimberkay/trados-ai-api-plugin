@@ -820,7 +820,7 @@ namespace TradosLlmProvider.Configuration
                 errors["TimeoutSeconds"] = LocalizationCatalog.Get(lang, "ErrorTimeoutRange");
             }
 
-            if (LlmProviderDefaults.For(current.Provider).SupportsTemperature &&
+            if (LlmProviderDefaults.For(current.Provider).SupportsTemperatureForModel(current.Model) &&
                 (double.IsNaN(current.Temperature) ||
                  double.IsInfinity(current.Temperature) ||
                  current.Temperature < 0 ||
@@ -1183,11 +1183,45 @@ namespace TradosLlmProvider.Configuration
             ITranslationProviderCredentialStore credentialStore,
             string endpoint)
         {
+            return LoadApiKey(providerUri, credentialStore, endpoint, allowLegacyCustomFallback: false);
+        }
+
+        public static string LoadApiKey(
+            Uri providerUri,
+            ITranslationProviderCredentialStore credentialStore,
+            string endpoint,
+            bool allowLegacyCustomFallback)
+        {
             if (!TryResolveStorageTarget(providerUri, endpoint, out var storageUri, out var path))
             {
                 return string.Empty;
             }
 
+            var loaded = TryLoadFromStoreOrFile(storageUri, path, credentialStore);
+            if (!string.IsNullOrEmpty(loaded))
+            {
+                return loaded;
+            }
+
+            if (allowLegacyCustomFallback &&
+                ProviderSettings.TryResolveProviderFromUri(providerUri, out var kind) &&
+                kind == LlmProviderKind.Custom)
+            {
+                var legacyUri = new Uri(ProviderSettings.UriScheme + "://" + LlmProviderDefaults.For(LlmProviderKind.Custom).UriHost);
+                var legacyPath = Path.Combine(
+                    GetLocalStorageDirectory(),
+                    LlmProviderDefaults.For(LlmProviderKind.Custom).UriHost + "-apikey.dpapi");
+                return TryLoadFromStoreOrFile(legacyUri, legacyPath, credentialStore);
+            }
+
+            return string.Empty;
+        }
+
+        private static string TryLoadFromStoreOrFile(
+            Uri storageUri,
+            string path,
+            ITranslationProviderCredentialStore credentialStore)
+        {
             if (credentialStore != null)
             {
                 var credential = credentialStore.GetCredential(storageUri);

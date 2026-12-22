@@ -2,7 +2,7 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/ismimberkay/trados-ai-api-plugin?label=Download&color=2ea44f)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 [![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B-0078D4)](#compatibility)
-[![Tests](https://img.shields.io/badge/tests-320%2B%20passing-brightgreen)](#tests)
+[![Tests](https://img.shields.io/badge/tests-345%2B%20passing-brightgreen)](#tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 <p align="center">
@@ -38,9 +38,13 @@ Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. 
 
 ## Installation
 
-### Option 1: Easy 1-Click Install (Windows Command Prompt)
+### Option 1: Easy Clean Install / Upgrade (`InstallOrUpdate.cmd`)
 
-Close **Trados Studio**, open **Command Prompt (`cmd`)**, paste the command below, and press **Enter** *(no extra tools or Visual Studio required—it downloads the latest `.sdlplugin`, clears old unpacked cache, and installs automatically)*:
+1. Close **Trados Studio**.
+2. Download **`InstallOrUpdate.cmd`** (and optionally `TradosLlmProvider.sdlplugin` into the same folder) from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest) and double-click `InstallOrUpdate.cmd`.
+   *(Verifies Studio is closed, clears stale `Packages`/`Unpacked` folders under `%APPDATA%` and `%LOCALAPPDATA%`, installs the latest `.sdlplugin`, and preserves saved DPAPI API keys.)*
+
+Or run the equivalent one-liner in **Command Prompt (`cmd`)** while Trados Studio is closed:
 
 ```cmd
 mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & rmdir /s /q "%APPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider" 2>nul & rmdir /s /q "%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\TradosLlmProvider" 2>nul & rmdir /s /q "%LOCALAPPDATA%\Trados\Trados Studio\18\Plugins\Unpacked\Trados LLM Provider" 2>nul & curl -fL -o "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin" "https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest/download/TradosLlmProvider.sdlplugin"
@@ -56,7 +60,7 @@ mkdir "%APPDATA%\Trados\Trados Studio\18\Plugins\Packages" 2>nul & rmdir /s /q "
    %APPDATA%\Trados\Trados Studio\18\Plugins\Packages\
    ```
 
-> **First-Launch Prompt ("Unsigned Plug-in"):** Because this plugin is distributed directly via GitHub rather than the RWS AppStore, Trados Studio will show an *"Unsigned Trados Studio Plug-in Found"* dialog on startup. This is expected—click **Yes** to load it.
+> **First-Launch Prompt ("Unsigned Plug-in"):** The compiled assembly is strong-name signed (`TradosLlmProvider.snk`), but because the `.sdlplugin` package is distributed directly via GitHub rather than the RWS AppStore, the package itself is not RWS AppStore-signed. Trados Studio will show an *"Unsigned Trados Studio Plug-in Found"* dialog on startup—this is expected; click **Yes** to load it.
 
 ### Compatibility
 
@@ -211,7 +215,7 @@ cd trados-ai-api-plugin
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BuildPlugin.ps1 -Configuration Debug -RunTests -CleanInstall
 ```
 
-This rebuilds the solution, packages `.sdlplugin`, validates the manifest, runs all **320+ unit tests**, removes stale installations, and installs into Trados Studio *(Studio must be closed)*.
+This rebuilds the solution, packages `.sdlplugin`, validates the manifest, runs all **345+ unit tests**, removes stale installations, and installs into Trados Studio *(Studio must be closed)*.
 
 Expected output:
 
@@ -302,7 +306,7 @@ TradosLlmProvider/
   Provider/         Trados ITranslationProvider implementation
   Quality/          Glossary, GlossaryFileParser, PromptPresets, context, tags, batching, pipeline, cache
   UI/               WinForms host, WPF SettingsView, ViewModel, UiLocalization, LlmEditorRibbonActions, RibbonIconFactory, themes
-TradosLlmProvider.Tests/   320+ xUnit tests (net48, offline; includes LanguageAndLocalizationTests, PromptPresetsAndGlossaryImportTests, ProviderSecurityTests, ProviderExtendedTests, HostUiAndEdgeCaseTests, UiLifecycleAndCoverageTests)
+TradosLlmProvider.Tests/   345+ xUnit tests (net48, offline; includes LanguageAndLocalizationTests, PromptPresetsAndGlossaryImportTests, ProviderSecurityTests, ProviderExtendedTests, HostUiAndEdgeCaseTests, UiLifecycleAndCoverageTests)
 docs/                      Compatibility and release checklist
 BuildPlugin.ps1            Build, test, package, install, uninstall
 ```
@@ -313,7 +317,7 @@ BuildPlugin.ps1            Build, test, package, install, uninstall
 
 ## Tests
 
-320+ offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
+345+ offline xUnit tests using `RecordingHttpMessageHandler` and fake clients (no live network calls):
 
 ```powershell
 .\BuildPlugin.ps1 -Configuration Debug -RunTests
@@ -323,7 +327,7 @@ BuildPlugin.ps1            Build, test, package, install, uninstall
 
 ## Troubleshooting & Diagnostic Scripts
 
-* **Plugin appears in Plug-ins list but not in Translation Providers:** Usually caused by an unsigned assembly or mismatched `PublicKeyToken` in `plugin.xml`. `BuildPlugin.ps1` enforces strong-name signing with `TradosLlmProvider.snk` and rewrites the token automatically.
+* **Plugin appears in Plug-ins list but not in Translation Providers:** Usually caused by a missing strong-name assembly signature or mismatched `PublicKeyToken` in `plugin.xml`. `BuildPlugin.ps1` enforces strong-name signing of `TradosLlmProvider.dll` with `TradosLlmProvider.snk` and rewrites the token automatically (note: strong-name signing is separate from RWS AppStore `.sdlplugin` package signing, so Studio still shows the expected *"Unsigned Trados Studio Plug-in Found"* prompt on first launch).
 * **`MSB4019: Microsoft.WinFX.targets was not found`:** Use Visual Studio `msbuild` instead of `dotnet build`.
 * **PowerShell script execution disabled:** Run with `-ExecutionPolicy Bypass` as shown in Quick Build & Install.
 * **Studio logs:** Check `%APPDATA%\Trados\Trados Studio\18\` / `%LOCALAPPDATA%\Trados\Trados Studio\18\` (and `%APPDATA%\Trados\Trados Studio\Studio18\logs\`) for `TradosLlmProvider` or `PluginFrameworkException`, or run `.\tools\DiagnosePlugin.ps1`.

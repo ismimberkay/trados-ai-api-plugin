@@ -1182,6 +1182,111 @@ namespace TradosLlmProvider.Tests
         }
 
         // =====================================================================
+        // 10. Install Health Check & Offline UI/Ribbon Boundary Regression Tests
+        // =====================================================================
+
+        [Fact]
+        public void PluginInstallHealthChecker_DetectsDuplicateUnpackedAndPackagesAndFormatsLocalizedWarning()
+        {
+            var tempRoot = Path.Combine(Path.GetTempPath(), "trados-health-test-" + Guid.NewGuid().ToString("N"));
+            var appData = Path.Combine(tempRoot, "Roaming");
+            var localAppData = Path.Combine(tempRoot, "Local");
+            try
+            {
+                var roamingPkg = Path.Combine(appData, "Trados", "Trados Studio", "18", "Plugins", "Packages", "TradosLlmProvider.sdlplugin");
+                var roamingUnpacked = Path.Combine(appData, "Trados", "Trados Studio", "18", "Plugins", "Unpacked", "TradosLlmProvider");
+                Directory.CreateDirectory(Path.GetDirectoryName(roamingPkg));
+                File.WriteAllText(roamingPkg, "pkg");
+                Directory.CreateDirectory(roamingUnpacked);
+
+                // Clean single install -> no issues
+                var cleanReport = PluginInstallHealthChecker.Inspect(appData, localAppData);
+                Assert.False(cleanReport.HasIssues);
+                Assert.Equal(string.Empty, PluginInstallHealthChecker.FormatWarning(cleanReport, "en"));
+
+                // Stale second unpacked folder under LocalAppData -> flagged
+                var localLegacyUnpacked = Path.Combine(localAppData, "Trados", "Trados Studio", "18", "Plugins", "Unpacked", "Trados LLM Provider");
+                Directory.CreateDirectory(localLegacyUnpacked);
+
+                var staleReport = PluginInstallHealthChecker.Inspect(appData, localAppData);
+                Assert.True(staleReport.HasIssues);
+                Assert.Equal(2, staleReport.UnpackedDirectories.Count);
+
+                var enWarning = PluginInstallHealthChecker.FormatWarning(staleReport, "en");
+                var trWarning = PluginInstallHealthChecker.FormatWarning(staleReport, "tr");
+                Assert.Contains("InstallOrUpdate.cmd", enWarning, StringComparison.Ordinal);
+                Assert.Contains(localLegacyUnpacked, enWarning, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("InstallOrUpdate.cmd", trWarning, StringComparison.Ordinal);
+                Assert.NotEqual(enWarning, trWarning);
+            }
+            finally
+            {
+                try { Directory.Delete(tempRoot, true); } catch { }
+            }
+        }
+
+        [Fact]
+        public void SettingsWindow_StaLifecycle_HandlesEscapeKeyAndDisposesCleanly()
+        {
+            Exception threadException = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var settings = new ProviderSettings
+                    {
+                        Provider = LlmProviderKind.OpenAI,
+                        Model = "gpt-6.2-astra",
+                        UiLanguage = "en"
+                    };
+
+                    using (var window = new SettingsWindow(settings, "sk-sta-test-key"))
+                    {
+                        var processCmdKey = typeof(SettingsWindow).GetMethod(
+                            "ProcessCmdKey",
+                            BindingFlags.Instance | BindingFlags.NonPublic);
+                        Assert.NotNull(processCmdKey);
+
+                        var msg = new System.Windows.Forms.Message();
+                        var args = new object[] { msg, System.Windows.Forms.Keys.Escape };
+                        var handled = (bool)processCmdKey.Invoke(window, args);
+                        Assert.True(handled);
+                        Assert.Equal(System.Windows.Forms.DialogResult.Cancel, window.DialogResult);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    threadException = ex;
+                }
+            });
+
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "STA SettingsWindow lifecycle test timed out.");
+            if (threadException != null)
+            {
+                throw new InvalidOperationException("SettingsWindow STA lifecycle test failed.", threadException);
+            }
+        }
+
+        [Fact]
+        public void StudioTranslationCacheCleaner_UnknownDocumentObject_ReturnsFalseWithoutThrowing()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            RunUnknownDocumentResilienceTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunUnknownDocumentResilienceTest()
+        {
+            var unknownDoc = new object();
+            Assert.False((bool)ClearDocumentMethod.Invoke(null, new object[] { unknownDoc }));
+            Assert.False((bool)TryApplyLatestActiveSegmentResultMethod.Invoke(null, new object[] { unknownDoc }));
+            Assert.False((bool)ClearDocumentMethod.Invoke(null, new object[] { null }));
+            Assert.False((bool)TryApplyLatestActiveSegmentResultMethod.Invoke(null, new object[] { null }));
+        }
+
+        // =====================================================================
         // Helpers & Test Doubles
         // =====================================================================
 

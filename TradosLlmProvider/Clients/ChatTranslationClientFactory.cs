@@ -46,7 +46,8 @@ namespace TradosLlmProvider.Clients
                             MaxRetries = deepSeekOptions.MaxRetries,
                             Temperature = deepSeekOptions.Temperature,
                             MaxTokens = deepSeekOptions.MaxTokens,
-                            DisableThinking = settings.DisableThinking
+                            DisableThinking = settings.DisableThinking,
+                            SendTemperature = deepSeekOptions.SendTemperature
                         },
                         httpClient);
             }
@@ -58,18 +59,22 @@ namespace TradosLlmProvider.Clients
             bool allowInsecure = false,
             bool requireApiKey = true)
         {
+            var descriptor = LlmProviderDefaults.For(settings.Provider);
+            var model = settings.Model ?? descriptor.Model;
             return new LlmClientOptions
             {
-                Endpoint = settings.Endpoint ?? LlmProviderDefaults.For(settings.Provider).Endpoint,
+                Endpoint = settings.Endpoint ?? descriptor.Endpoint,
                 ApiKey = apiKey != null ? apiKey.Trim(' ') : string.Empty,
-                Model = settings.Model ?? LlmProviderDefaults.For(settings.Provider).Model,
+                Model = model,
                 Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : ProviderSettings.DefaultTimeoutSeconds),
                 MaxRetries = 2,
                 Temperature = settings.Temperature,
                 MaxTokens = settings.MaxTokens > 0 ? (int?)settings.MaxTokens : null,
                 AllowInsecureEndpoint = allowInsecure,
                 RequireApiKey = requireApiKey,
-                AllowedHost = ProviderSettings.GetAllowedHost(settings.Provider)
+                AllowedHost = ProviderSettings.GetAllowedHost(settings.Provider),
+                SendTemperature = descriptor.SupportsTemperatureForModel(model),
+                ApiVersion = descriptor.ApiVersion
             };
         }
     }

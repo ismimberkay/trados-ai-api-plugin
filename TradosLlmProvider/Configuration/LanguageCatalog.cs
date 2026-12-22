@@ -170,7 +170,13 @@ namespace TradosLlmProvider.Configuration
             ["ProviderTypeDescription"] = "Segmentleri DeepSeek, OpenAI, Claude veya özel bir OpenAI uyumlu API kullanarak çevirir.",
             ["StatusReady"] = "Hazır",
             ["StatusApiKeyMissing"] = "{0} API anahtarı yapılandırılmadı.",
-            ["StatusCustomEndpointUntrusted"] = "Özel uç nokta yerel olarak onaylanmadı. İnceleyip kaydetmek için sağlayıcı ayarlarını açın."
+            ["StatusCustomEndpointUntrusted"] = "Özel uç nokta yerel olarak onaylanmadı. İnceleyip kaydetmek için sağlayıcı ayarlarını açın.",
+            ["InstallHealthWarning"] = "Birden fazla veya eski eklenti kurulum klasörü algılandı ({0}). Temiz yükseltme için Trados Studio'yu kapatıp InstallOrUpdate.cmd betiğini çalıştırın veya eski Unpacked klasörlerini silin.",
+            ["ButtonRefreshModels"] = "Yenile",
+            ["ModelsRefreshAccessibleName"] = "Sağlayıcıdan kullanılabilir modelleri yenile",
+            ["ModelsRefreshing"] = "Modeller alınıyor...",
+            ["ModelsRefreshedCount"] = "{0} model yüklendi.",
+            ["ModelsRefreshFailed"] = "Model listesi alınamadı: {0}"
         };
 
         private static readonly IReadOnlyDictionary<string, string> English = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -290,7 +296,13 @@ namespace TradosLlmProvider.Configuration
             ["ProviderTypeDescription"] = "Translates segments using DeepSeek, OpenAI, Claude or a custom OpenAI-compatible API.",
             ["StatusReady"] = "Ready",
             ["StatusApiKeyMissing"] = "{0} API key is not configured.",
-            ["StatusCustomEndpointUntrusted"] = "Custom endpoint is not locally approved. Open provider settings to review and save."
+            ["StatusCustomEndpointUntrusted"] = "Custom endpoint is not locally approved. Open provider settings to review and save.",
+            ["InstallHealthWarning"] = "Multiple or stale plugin installation folders detected ({0}). Close Trados Studio and run InstallOrUpdate.cmd (or remove stale Unpacked folders) for a clean upgrade.",
+            ["ButtonRefreshModels"] = "Refresh",
+            ["ModelsRefreshAccessibleName"] = "Refresh available models from provider",
+            ["ModelsRefreshing"] = "Fetching models...",
+            ["ModelsRefreshedCount"] = "Loaded {0} models.",
+            ["ModelsRefreshFailed"] = "Could not fetch models: {0}"
         };
 
         public static string NormalizeLanguage(string uiLanguage)

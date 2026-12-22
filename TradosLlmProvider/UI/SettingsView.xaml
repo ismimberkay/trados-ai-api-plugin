@@ -451,6 +451,16 @@
             <TabItem Header="{Binding TabConnectionHeader}" Style="{StaticResource ModernTabItem}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="20,4,20,12">
+                        <Border Style="{StaticResource Card}"
+                                Background="{DynamicResource NoticeBackgroundBrush}"
+                                BorderBrush="{DynamicResource ErrorBrush}"
+                                Visibility="{Binding HasInstallHealthWarning, Converter={StaticResource BoolToVis}}">
+                            <TextBlock FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource NoticeForegroundBrush}"
+                                       Text="{Binding InstallHealthWarning}" />
+                        </Border>
+
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="{Binding CardProviderHeader}" Style="{StaticResource CardHeader}" />
@@ -531,6 +541,13 @@
                                            Content="{Binding LabelModel}"
                                            Style="{StaticResource FieldLabel}"
                                            DockPanel.Dock="Left" />
+                                    <Button x:Name="RefreshModelsButton"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource GhostButton}"
+                                            Margin="8,0,0,0"
+                                            AutomationProperties.Name="{Binding ModelsRefreshAccessibleName}"
+                                            Command="{Binding RefreshModelsCommand}"
+                                            Content="{Binding ButtonRefreshModelsText}" />
                                     <ComboBox x:Name="ModelComboBox"
                                               IsEditable="True"
                                               IsEnabled="{Binding CanEditNonCredentialFields}"
@@ -538,6 +555,12 @@
                                               ItemsSource="{Binding SuggestedModels}"
                                               Text="{Binding Model, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True}" />
                                 </DockPanel>
+                                <TextBlock Margin="147,0,0,6"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Text="{Binding ModelRefreshStatusMessage}"
+                                           Visibility="{Binding HasModelRefreshStatus, Converter={StaticResource BoolToVis}}" />
                                 <TextBlock Style="{StaticResource ErrorText}"
                                            Text="{Binding [Model]}"
                                            Visibility="{Binding [Model], Converter={StaticResource StringToVis}}" />

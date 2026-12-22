@@ -45,6 +45,7 @@ namespace TradosLlmProvider.DeepSeek
         public double Temperature { get; set; } = 0.0;
         public int? MaxTokens { get; set; }
         public bool DisableThinking { get; set; } = true;
+        public bool? SendTemperature { get; set; }
     }
 
     public sealed class DeepSeekChatTranslationClient : JsonChatTranslationClientBase
@@ -79,7 +80,8 @@ namespace TradosLlmProvider.DeepSeek
                 MaxTokens = options.MaxTokens,
                 AllowInsecureEndpoint = false,
                 RequireApiKey = true,
-                AllowedHost = ProviderSettings.GetAllowedHost(LlmProviderKind.DeepSeek)
+                AllowedHost = ProviderSettings.GetAllowedHost(LlmProviderKind.DeepSeek),
+                SendTemperature = options.SendTemperature
             };
         }
 

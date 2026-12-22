@@ -185,7 +185,7 @@ foreach ($m in $updatedIdentityMatches) {
     }
 }
 [System.IO.File]::WriteAllText($pluginXmlPath, $pluginXml, (New-Object System.Text.UTF8Encoding($false)))
-Write-Host "Generated signed plug-in identity with PublicKeyToken=$publicKeyToken"
+Write-Host "Generated strong-name assembly identity with PublicKeyToken=$publicKeyToken (note: .sdlplugin package is not RWS AppStore-signed)"
 
 # Compile PluginResources.resx -> TradosLlmProvider.plugin.resources
 Add-Type -AssemblyName System.Windows.Forms

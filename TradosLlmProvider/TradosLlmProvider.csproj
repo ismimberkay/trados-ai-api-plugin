@@ -96,10 +96,13 @@
   <ItemGroup>
     <Compile Include="Clients\ChatTranslationClientFactory.cs" />
     <Compile Include="Clients\LlmClients.cs" />
+    <Compile Include="Clients\ModelDiscoveryClient.cs" />
     <Compile Include="Clients\ProviderErrorDescriber.cs" />
     <Compile Include="Configuration\LanguageCatalog.cs" />
     <Compile Include="Configuration\LlmProviderKind.cs" />
+    <Compile Include="Configuration\PluginInstallHealthChecker.cs" />
     <Compile Include="Configuration\PluginRuntimeState.cs" />
+    <Compile Include="Configuration\ProviderRegistry.cs" />
     <Compile Include="Configuration\ProviderSettings.cs" />
     <Compile Include="DeepSeek\DeepSeekChatTranslationClient.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

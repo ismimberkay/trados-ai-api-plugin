@@ -608,6 +608,57 @@ namespace TradosLlmProvider.Tests
             Assert.Equal(LlmProviderDefaults.For(LlmProviderKind.DeepSeek).Model, unknownVendorRestored.Model);
         }
 
+        [Fact]
+        public void LegacyCustomKey_PreFillsInteractiveUiAndMigratesOnSaveWithoutAutoTrustingHeadlessFactory()
+        {
+            StudioAssemblyResolver.EnsureRegistered();
+            RunLegacyCustomKeyMigrationTest();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void RunLegacyCustomKeyMigrationTest()
+        {
+            WithIsolatedDpapiDirectory(tempDir =>
+            {
+                const string remoteEndpoint = "https://custom.example.com/v1/chat/completions";
+                var customUri = new Uri("tradosllm://custom");
+                var store = new InMemoryCredentialStore();
+
+                // Simulate v1.1.x legacy global custom key storage (file + credential store).
+                File.WriteAllText(
+                    Path.Combine(tempDir, "custom-apikey.dpapi"),
+                    DpapiSecretStore.Protect("sk-legacy-custom-v11"),
+                    Encoding.UTF8);
+                store.AddCredential(customUri, new TranslationProviderCredential(DpapiSecretStore.Protect("sk-legacy-custom-v11"), true));
+
+                // Default LoadApiKey (used by headless factory) must NOT silently attach legacy key or trust untrusted origin.
+                Assert.Equal(string.Empty, DpapiSecretStore.LoadApiKey(customUri, store, remoteEndpoint));
+                Assert.False(DpapiSecretStore.IsTrustedCustomEndpoint(remoteEndpoint, store));
+
+                var factory = new LlmTranslationProviderFactory();
+                var customState = new ProviderSettings
+                {
+                    Provider = LlmProviderKind.Custom,
+                    Endpoint = remoteEndpoint,
+                    Model = "custom-model"
+                }.SerializeState();
+                var headlessProvider = (LlmTranslationProvider)factory.CreateTranslationProvider(customUri, customState, store);
+                Assert.False(headlessProvider.StatusInfo.Available);
+
+                // Interactive UI fallback loads legacy key so user can review & save.
+                var interactiveKey = DpapiSecretStore.LoadApiKey(customUri, store, remoteEndpoint, allowLegacyCustomFallback: true);
+                Assert.Equal("sk-legacy-custom-v11", interactiveKey);
+
+                // Saving in Settings UI migrates to per-origin key + trust marker.
+                DpapiSecretStore.SaveApiKey(customUri, store, interactiveKey, remoteEndpoint);
+                Assert.Equal("sk-legacy-custom-v11", DpapiSecretStore.LoadApiKey(customUri, store, remoteEndpoint));
+                Assert.True(DpapiSecretStore.IsTrustedCustomEndpoint(remoteEndpoint, store));
+
+                var migratedProvider = (LlmTranslationProvider)factory.CreateTranslationProvider(customUri, customState, store);
+                Assert.True(migratedProvider.StatusInfo.Available);
+            });
+        }
+
         private static void WithIsolatedDpapiDirectory(Action<string> action)
         {
             var tempDir = Path.Combine(Path.GetTempPath(), "trados-dpapi-test-" + Guid.NewGuid().ToString("N"));

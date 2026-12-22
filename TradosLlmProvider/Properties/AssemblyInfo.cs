@@ -12,6 +12,6 @@ using Sdl.Core.PluginFramework;
 [assembly: AssemblyCulture("")]
 [assembly: ComVisible(false)]
 [assembly: Guid("b4c69c90-2a02-44de-99f1-31502d5868b8")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 [assembly: Plugin("Trados LLM Provider")]

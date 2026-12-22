@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<plugin id="TradosLlmProvider" name="Trados LLM Provider" version="1.2.0.0">
-  <extension type="TradosLlmProvider.Provider.LlmTranslationProviderFactory, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+<plugin id="TradosLlmProvider" name="Trados LLM Provider" version="1.3.0.0">
+  <extension type="TradosLlmProvider.Provider.LlmTranslationProviderFactory, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
     <extensionAttribute type="Sdl.LanguagePlatform.TranslationMemoryApi.TranslationProviderFactoryAttribute, Sdl.LanguagePlatform.TranslationMemoryApi, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
       <constructorArgs />
       <properties>
@@ -11,7 +11,7 @@
     </extensionAttribute>
     <auxiliaryExtensionAttributes />
   </extension>
-  <extension type="TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+  <extension type="TradosLlmProvider.UI.LlmTranslationProviderWinFormsUI, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
     <extensionAttribute type="Sdl.LanguagePlatform.TranslationMemoryApi.TranslationProviderWinFormsUiAttribute, Sdl.LanguagePlatform.TranslationMemoryApi, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
       <constructorArgs />
       <properties>
@@ -22,7 +22,7 @@
     </extensionAttribute>
     <auxiliaryExtensionAttributes />
   </extension>
-  <extension type="TradosLlmProvider.UI.LlmEditorRibbonGroup, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+  <extension type="TradosLlmProvider.UI.LlmEditorRibbonGroup, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
     <extensionAttribute type="Sdl.Desktop.IntegrationApi.Extensions.RibbonGroupAttribute, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
       <constructorArgs>
         <arg type="System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProviderEditorRibbonGroup</arg>
@@ -40,7 +40,7 @@
       </auxiliaryExtensionAttribute>
     </auxiliaryExtensionAttributes>
   </extension>
-  <extension type="TradosLlmProvider.UI.ToggleLlmTranslationAction, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+  <extension type="TradosLlmProvider.UI.ToggleLlmTranslationAction, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
     <extensionAttribute type="Sdl.Desktop.IntegrationApi.Extensions.ActionAttribute, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
       <constructorArgs>
         <arg type="System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProviderToggleTranslationAction</arg>
@@ -54,7 +54,7 @@
     <auxiliaryExtensionAttributes>
       <auxiliaryExtensionAttribute type="Sdl.Desktop.IntegrationApi.Extensions.ActionLayoutAttribute, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
         <constructorArgs>
-          <arg type="System.Type, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProvider.UI.LlmEditorRibbonGroup, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf</arg>
+          <arg type="System.Type, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProvider.UI.LlmEditorRibbonGroup, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf</arg>
           <arg type="System.UInt32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">10</arg>
           <arg type="Sdl.Desktop.IntegrationApi.Extensions.DisplayType, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">3</arg>
           <arg type="System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"></arg>
@@ -64,7 +64,7 @@
       </auxiliaryExtensionAttribute>
     </auxiliaryExtensionAttributes>
   </extension>
-  <extension type="TradosLlmProvider.UI.RetranslateActiveSegmentAction, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
+  <extension type="TradosLlmProvider.UI.RetranslateActiveSegmentAction, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf">
     <extensionAttribute type="Sdl.Desktop.IntegrationApi.Extensions.ActionAttribute, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
       <constructorArgs>
         <arg type="System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProviderRetranslateAction</arg>
@@ -78,7 +78,7 @@
     <auxiliaryExtensionAttributes>
       <auxiliaryExtensionAttribute type="Sdl.Desktop.IntegrationApi.Extensions.ActionLayoutAttribute, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">
         <constructorArgs>
-          <arg type="System.Type, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProvider.UI.LlmEditorRibbonGroup, TradosLlmProvider, Version=1.2.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf</arg>
+          <arg type="System.Type, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">TradosLlmProvider.UI.LlmEditorRibbonGroup, TradosLlmProvider, Version=1.3.0.0, Culture=neutral, PublicKeyToken=121b00563e2c9bcf</arg>
           <arg type="System.UInt32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">20</arg>
           <arg type="Sdl.Desktop.IntegrationApi.Extensions.DisplayType, Sdl.Desktop.IntegrationApi.Extensions, Version=18.0.0.0, Culture=neutral, PublicKeyToken=c28cdb26c445c888">3</arg>
           <arg type="System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"></arg>

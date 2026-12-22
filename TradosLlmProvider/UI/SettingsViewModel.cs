@@ -73,6 +73,8 @@ namespace TradosLlmProvider.UI
         private readonly object _testCancellationSync = new object();
         private readonly Func<LlmProviderKind, string, string> _apiKeyLoader;
         private readonly Func<ProviderSettings, string, IDisposableChatTranslationClient> _clientFactory;
+        private readonly IModelDiscoveryClient _modelDiscoveryClient;
+        private readonly PluginInstallHealthReport _installHealthReport;
         private LlmProviderKind _providerKind;
         private bool _isSwitchingProvider;
         private string _apiKey;
@@ -97,8 +99,10 @@ namespace TradosLlmProvider.UI
         private PromptPresetOption _selectedPromptPreset;
         private bool _isUpdatingPresets;
         private bool _isTesting;
+        private bool _isRefreshingModels;
         private bool _isImportingGlossary;
         private string _testResultMessage;
+        private string _modelRefreshStatusMessage;
         private bool _testSucceeded;
         private bool _hasAttemptedSave;
         private string _profileTestInput;
@@ -154,6 +158,8 @@ namespace TradosLlmProvider.UI
             _providerKind = current.Provider;
             _apiKeyLoader = apiKeyLoader;
             _clientFactory = clientFactory ?? ((s, key) => ChatTranslationClientFactory.Create(s, key));
+            _modelDiscoveryClient = new ModelDiscoveryClient();
+            _installHealthReport = PluginInstallHealthChecker.Inspect();
             _apiKey = existingApiKey ?? string.Empty;
             _model = current.Model;
             _endpoint = current.Endpoint;
@@ -185,6 +191,7 @@ namespace TradosLlmProvider.UI
             RefreshStaticProfileExamples();
 
             TestConnectionCommand = new RelayCommand(_ => ExecuteSafeAsync(TestConnectionAsync), _ => !IsBusy);
+            RefreshModelsCommand = new RelayCommand(_ => ExecuteSafeAsync(() => RefreshModelsAsync(forceRefresh: true)), _ => !IsBusy && !IsCredentialPrompt);
             TestActiveProfileCommand = new RelayCommand(_ => ExecuteSafeAsync(TestActiveProfileAsync), _ => !IsBusy);
             CompareFourProfilesCommand = new RelayCommand(_ => ExecuteSafeAsync(CompareFourProfilesAsync), _ => !IsBusy);
             SaveCommand = new RelayCommand(_ => Save(), _ => !IsBusy);
@@ -215,6 +222,8 @@ namespace TradosLlmProvider.UI
 
         public RelayCommand TestConnectionCommand { get; }
 
+        public RelayCommand RefreshModelsCommand { get; }
+
         public RelayCommand TestActiveProfileCommand { get; }
 
         public RelayCommand CompareFourProfilesCommand { get; }
@@ -235,7 +244,7 @@ namespace TradosLlmProvider.UI
 
         public bool IsCredentialPrompt { get; }
 
-        public bool IsBusy => IsTesting || IsRunningProfileTest || IsImportingGlossary;
+        public bool IsBusy => IsTesting || IsRunningProfileTest || IsImportingGlossary || IsRefreshingModels;
 
         public bool IsNotBusy => !IsBusy;
 
@@ -285,6 +294,7 @@ namespace TradosLlmProvider.UI
                 RefreshStaticProfileExamples();
                 TestResultMessage = string.Empty;
                 OnPropertyChanged(nameof(HasTestResult));
+                ModelRefreshStatusMessage = string.Empty;
                 ProfileTestErrorMessage = string.Empty;
                 GlossaryImportMessage = string.Empty;
                 if (!string.IsNullOrEmpty(_activeProfileTestHeader) && _lastActiveProfileTestPair != null)
@@ -447,7 +457,7 @@ namespace TradosLlmProvider.UI
 
         public bool SupportsThinkingToggle => LlmProviderDefaults.For(ProviderKind).SupportsThinkingToggle;
 
-        public bool SupportsTemperature => LlmProviderDefaults.For(ProviderKind).SupportsTemperature;
+        public bool SupportsTemperature => LlmProviderDefaults.For(ProviderKind).SupportsTemperatureForModel(Model);
 
         public string ProviderDisplayName => LlmProviderDefaults.GetDisplayName(ProviderKind, _uiLanguage);
 
@@ -503,6 +513,8 @@ namespace TradosLlmProvider.UI
         public string BatchHint => L("BatchHint");
         public string PrivacyNotice => UiLocalization.Format(_uiLanguage, "PrivacyNotice", ProviderDisplayName);
         public string ButtonTestConnectionText => L("ButtonTestConnection");
+        public string ButtonRefreshModelsText => L("ButtonRefreshModels");
+        public string ModelsRefreshAccessibleName => L("ModelsRefreshAccessibleName");
         public string ButtonCancelText => L("ButtonCancel");
         public string ButtonSaveText => L("ButtonSave");
 
@@ -538,6 +550,7 @@ namespace TradosLlmProvider.UI
             {
                 if (SetField(ref _model, value))
                 {
+                    OnPropertyChanged(nameof(SupportsTemperature));
                     Validate();
                 }
             }
@@ -744,6 +757,35 @@ namespace TradosLlmProvider.UI
             }
         }
 
+        public bool IsRefreshingModels
+        {
+            get => _isRefreshingModels;
+            private set
+            {
+                if (SetField(ref _isRefreshingModels, value))
+                {
+                    OnPropertyChanged(nameof(IsBusy));
+                    OnPropertyChanged(nameof(IsNotBusy));
+                    OnPropertyChanged(nameof(IsProviderSelectionEnabled));
+                    RaiseBusyCommandsChanged();
+                }
+            }
+        }
+
+        public string ModelRefreshStatusMessage
+        {
+            get => _modelRefreshStatusMessage;
+            private set
+            {
+                if (SetField(ref _modelRefreshStatusMessage, value))
+                {
+                    OnPropertyChanged(nameof(HasModelRefreshStatus));
+                }
+            }
+        }
+
+        public bool HasModelRefreshStatus => !string.IsNullOrEmpty(ModelRefreshStatusMessage);
+
         public string TestResultMessage
         {
             get => _testResultMessage;
@@ -757,6 +799,10 @@ namespace TradosLlmProvider.UI
         }
 
         public bool HasTestResult => !string.IsNullOrEmpty(TestResultMessage);
+
+        public string InstallHealthWarning => PluginInstallHealthChecker.FormatWarning(_installHealthReport, _uiLanguage);
+
+        public bool HasInstallHealthWarning => !string.IsNullOrEmpty(InstallHealthWarning);
 
         public bool IsValid => _errors.Count == 0;
 
@@ -922,6 +968,76 @@ namespace TradosLlmProvider.UI
                 SourceLanguageOverride = ProviderSettings.NormalizeLanguageOverride(_sourceLanguageOverride),
                 TargetLanguageOverride = ProviderSettings.NormalizeLanguageOverride(_targetLanguageOverride)
             };
+        }
+
+        public async Task RefreshModelsAsync(bool forceRefresh = true, IModelDiscoveryClient discoveryClientOverride = null)
+        {
+            if (IsBusy || IsCredentialPrompt)
+            {
+                return;
+            }
+
+            IsRefreshingModels = true;
+            ModelRefreshStatusMessage = L("ModelsRefreshing");
+
+            var provider = ProviderKind;
+            var endpoint = (Endpoint ?? string.Empty).Trim();
+            var apiKey = (ApiKey ?? string.Empty).Trim();
+            CancellationTokenSource cancellation = null;
+            try
+            {
+                cancellation = BeginTestCancellation();
+                var client = discoveryClientOverride ?? _modelDiscoveryClient;
+                var discovered = await client.FetchModelsAsync(
+                    provider,
+                    endpoint,
+                    apiKey,
+                    TimeSpan.FromSeconds(15),
+                    cancellation.Token,
+                    forceRefresh);
+
+                if (ProviderKind != provider)
+                {
+                    return;
+                }
+
+                if (discovered != null && discovered.Count > 0)
+                {
+                    var currentModel = _model;
+                    SuggestedModels.Clear();
+                    foreach (var modelId in discovered)
+                    {
+                        SuggestedModels.Add(modelId);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(currentModel) &&
+                        !SuggestedModels.Contains(currentModel, StringComparer.OrdinalIgnoreCase))
+                    {
+                        SuggestedModels.Insert(0, currentModel);
+                    }
+
+                    Model = currentModel;
+                    ModelRefreshStatusMessage = UiLocalization.Format(_uiLanguage, "ModelsRefreshedCount", discovered.Count);
+                }
+                else
+                {
+                    ModelRefreshStatusMessage = UiLocalization.Format(_uiLanguage, "ModelsRefreshedCount", 0);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                ModelRefreshStatusMessage = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                var detail = ErrorSanitizer.Sanitize(ex.Message, apiKey, 160);
+                ModelRefreshStatusMessage = UiLocalization.Format(_uiLanguage, "ModelsRefreshFailed", detail);
+            }
+            finally
+            {
+                EndTestCancellation(cancellation);
+                IsRefreshingModels = false;
+            }
         }
 
         public async Task TestConnectionAsync()
@@ -1297,6 +1413,7 @@ namespace TradosLlmProvider.UI
         {
             OnPropertyChanged(nameof(CanEditNonCredentialFields));
             TestConnectionCommand.RaiseCanExecuteChanged();
+            RefreshModelsCommand.RaiseCanExecuteChanged();
             TestActiveProfileCommand.RaiseCanExecuteChanged();
             CompareFourProfilesCommand.RaiseCanExecuteChanged();
             SaveCommand.RaiseCanExecuteChanged();
@@ -1563,6 +1680,7 @@ namespace TradosLlmProvider.UI
                 DisableThinking = descriptor.SupportsThinkingToggle;
                 TestResultMessage = string.Empty;
                 OnPropertyChanged(nameof(HasTestResult));
+                ModelRefreshStatusMessage = string.Empty;
             }
         }
 

@@ -136,5 +136,45 @@ namespace TradosLlmProvider.Tests
             Assert.Equal("https://api.anthropic.com/v1/messages", settings.Endpoint);
             Assert.Equal(LlmProviderDefaults.For(LlmProviderKind.Anthropic).Model, settings.Model);
         }
+
+        [Fact]
+        public void ProviderRegistry_AppliesValidOverrides_EnforcesHostAllowlist_AndFallsBackOnMalformedJson()
+        {
+            const string json =
+                "{" +
+                "  \"schemaVersion\": 1," +
+                "  \"providers\": {" +
+                "    \"OpenAI\": {" +
+                "      \"endpoint\": \"https://evil.example/v1/responses\"," +
+                "      \"defaultModel\": \"gpt-custom-next\"," +
+                "      \"suggestedModels\": [\"gpt-custom-next\", \"gpt-custom-fast\"]," +
+                "      \"supportsTemperature\": true," +
+                "      \"modelTemperatureOverrides\": { \"gpt-custom-fast\": false }" +
+                "    }," +
+                "    \"Anthropic\": {" +
+                "      \"apiVersion\": \"2027-01-01\"," +
+                "      \"supportsTemperature\": true" +
+                "    }" +
+                "  }" +
+                "}";
+
+            var loaded = ProviderRegistry.LoadFromJson(json);
+
+            // Evil host override MUST be rejected while valid model/capability overrides apply
+            Assert.Equal("https://api.openai.com/v1/responses", loaded[LlmProviderKind.OpenAI].Endpoint);
+            Assert.Equal("gpt-custom-next", loaded[LlmProviderKind.OpenAI].Model);
+            Assert.Equal(new[] { "gpt-custom-next", "gpt-custom-fast" }, loaded[LlmProviderKind.OpenAI].SuggestedModels);
+            Assert.True(loaded[LlmProviderKind.OpenAI].SupportsTemperatureForModel("gpt-custom-next"));
+            Assert.False(loaded[LlmProviderKind.OpenAI].SupportsTemperatureForModel("gpt-custom-fast"));
+
+            Assert.Equal("2027-01-01", loaded[LlmProviderKind.Anthropic].ApiVersion);
+            Assert.True(loaded[LlmProviderKind.Anthropic].SupportsTemperature);
+
+            // Malformed JSON falls back cleanly to built-in defaults
+            var fallback = ProviderRegistry.LoadFromJson("{not-valid-json");
+            Assert.Equal("https://api.openai.com/v1/responses", fallback[LlmProviderKind.OpenAI].Endpoint);
+            Assert.False(fallback[LlmProviderKind.OpenAI].SupportsTemperature);
+            Assert.Equal("2026-10-21", fallback[LlmProviderKind.Anthropic].ApiVersion);
+        }
     }
 }
