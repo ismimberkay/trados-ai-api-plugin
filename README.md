@@ -41,7 +41,7 @@ Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. 
 ### Option 1: Easy Clean Install / Upgrade (`InstallOrUpdate.cmd`)
 
 1. Close **Trados Studio**.
-2. Download **`InstallOrUpdate.cmd`** (and optionally `TradosLlmProvider.sdlplugin` into the same folder) from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest) and double-click `InstallOrUpdate.cmd`.
+2. Download **`InstallOrUpdate.cmd`** from the [`v1.3.0-rc.1` pre-release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/tag/v1.3.0-rc.1) (and optionally `TradosLlmProvider.sdlplugin` from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest) into the same folder) and double-click `InstallOrUpdate.cmd`.
    *(Verifies Studio is closed, clears stale `Packages`/`Unpacked` folders under `%APPDATA%` and `%LOCALAPPDATA%`, installs the latest `.sdlplugin`, and preserves saved DPAPI API keys.)*
 
 Or run the equivalent one-liner in **Command Prompt (`cmd`)** while Trados Studio is closed:
