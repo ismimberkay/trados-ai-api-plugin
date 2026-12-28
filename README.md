@@ -14,7 +14,7 @@
 
 Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. **Trados LLM Provider** is a free, open-source **BYOK (Bring Your Own Key)** translation provider built for real-world translation volume: sub-second segment responses, inline tag protection, glossary injection, style presets, and zero middleman servers.
 
-> **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.2.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+> **Direct Download:** [Download Latest Release (`TradosLlmProvider.sdlplugin` — v1.3.0)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
 
 ![Trados LLM Provider live demo in Trados Studio](Samples/demo.gif)
 
@@ -41,7 +41,7 @@ Most AI plugins lock you into monthly subscriptions or pricey OpenAI API tiers. 
 ### Option 1: Easy Clean Install / Upgrade (`InstallOrUpdate.cmd`)
 
 1. Close **Trados Studio**.
-2. Download **`InstallOrUpdate.cmd`** from the [`v1.3.0-rc.1` pre-release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/tag/v1.3.0-rc.1) (and optionally `TradosLlmProvider.sdlplugin` from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest) into the same folder) and double-click `InstallOrUpdate.cmd`.
+2. Download **`InstallOrUpdate.cmd`** (and optionally `TradosLlmProvider.sdlplugin` into the same folder) from the [Latest GitHub Release](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest) and double-click `InstallOrUpdate.cmd`.
    *(Verifies Studio is closed, clears stale `Packages`/`Unpacked` folders under `%APPDATA%` and `%LOCALAPPDATA%`, installs the latest `.sdlplugin`, and preserves saved DPAPI API keys.)*
 
 Or run the equivalent one-liner in **Command Prompt (`cmd`)** while Trados Studio is closed:
@@ -221,7 +221,7 @@ Expected output:
 
 ```text
 Created package: ...\bin\Debug\TradosLlmProvider.sdlplugin
-Verified PluginPackage manifest: Trados LLM Provider v1.2.0.0
+Verified PluginPackage manifest: Trados LLM Provider v1.3.0.0
 Installed package to: ...\Trados\Trados Studio\18\Plugins\Packages\TradosLlmProvider.sdlplugin
 ```
 
