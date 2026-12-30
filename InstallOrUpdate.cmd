@@ -48,6 +48,38 @@ for %%U in (
     )
 )
 
+if defined ProgramData (
+    for %%D in (
+        "%ProgramData%\Trados\Trados Studio\18\Plugins\Packages"
+        "%ProgramData%\Trados\Trados Studio\Studio18\Plugins\Packages"
+    ) do (
+        if exist "%%~D\%PKG_NAME%" (
+            del /f /q "%%~D\%PKG_NAME%" >nul 2>&1
+            if exist "%%~D\%PKG_NAME%" (
+                echo [WARN] Skipped machine-wide path - run as Administrator to remove: "%%~D\%PKG_NAME%"
+            )
+        )
+    )
+
+    for %%U in (
+        "%ProgramData%\Trados\Trados Studio\18\Plugins\Unpacked"
+        "%ProgramData%\Trados\Trados Studio\Studio18\Plugins\Unpacked"
+    ) do (
+        if exist "%%~U\TradosLlmProvider" (
+            rmdir /s /q "%%~U\TradosLlmProvider" >nul 2>&1
+            if exist "%%~U\TradosLlmProvider" (
+                echo [WARN] Skipped machine-wide path - run as Administrator to remove: "%%~U\TradosLlmProvider"
+            )
+        )
+        if exist "%%~U\Trados LLM Provider" (
+            rmdir /s /q "%%~U\Trados LLM Provider" >nul 2>&1
+            if exist "%%~U\Trados LLM Provider" (
+                echo [WARN] Skipped machine-wide path - run as Administrator to remove: "%%~U\Trados LLM Provider"
+            )
+        )
+    )
+)
+
 if not exist "%TARGET_DIR%" (
     mkdir "%TARGET_DIR%"
     if errorlevel 1 (

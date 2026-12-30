@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -285,21 +286,48 @@ namespace TradosLlmProvider.Clients
             }
 
             using (var stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
+            using (var registration = cancellationToken.Register(() =>
+            {
+                try
+                {
+                    stream.Dispose();
+                }
+                catch
+                {
+                }
+            }))
             using (var memory = new MemoryStream())
             {
                 var buffer = new byte[8192];
                 var totalRead = 0;
                 int bytesRead;
-                while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
+                try
                 {
-                    totalRead += bytesRead;
-                    if (totalRead > MaxResponseBytes)
+                    while ((bytesRead = await stream.ReadAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false)) > 0)
                     {
-                        throw new InvalidOperationException("Model discovery response exceeded maximum allowed size.");
-                    }
+                        totalRead += bytesRead;
+                        if (totalRead > MaxResponseBytes)
+                        {
+                            throw new InvalidOperationException("Model discovery response exceeded maximum allowed size.");
+                        }
 
-                    memory.Write(buffer, 0, bytesRead);
+                        memory.Write(buffer, 0, bytesRead);
+                    }
                 }
+                catch (ObjectDisposedException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+                catch (IOException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+                catch (WebException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+
+                cancellationToken.ThrowIfCancellationRequested();
 
                 memory.Position = 0;
                 using (var reader = new StreamReader(memory, Encoding.UTF8, true))

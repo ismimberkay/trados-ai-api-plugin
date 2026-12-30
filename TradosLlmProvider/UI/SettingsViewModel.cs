@@ -1074,7 +1074,7 @@ namespace TradosLlmProvider.UI
                 testedProvider = settings.Provider;
                 endpointForError = settings.Endpoint;
                 settings.TimeoutSeconds = Math.Max(5, Math.Min(settings.TimeoutSeconds, 60));
-                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, 16), 32);
+                settings.MaxTokens = Math.Min(Math.Max(settings.MaxTokens, 16), 512);
 
                 using (var client = _clientFactory(settings, testedApiKey))
                 {

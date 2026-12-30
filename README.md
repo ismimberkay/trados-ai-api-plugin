@@ -1,9 +1,9 @@
 # Trados LLM Provider
 
-[![Latest Release](https://img.shields.io/github/v/release/ismimberkay/trados-ai-api-plugin?label=Download&color=2ea44f)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
-[![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B-0078D4)](#compatibility)
-[![Tests](https://img.shields.io/badge/tests-345%2B%20passing-brightgreen)](#tests)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version: v1.3.0](https://img.shields.io/badge/Version-v1.3.0-2563EB?style=flat-square)](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest)
+[![Trados Studio](https://img.shields.io/badge/Trados%20Studio-18.0%2B-0078D4?style=flat-square)](#compatibility)
+[![Tests](https://img.shields.io/badge/tests-345%2B%20passing-16A34A?style=flat-square)](#tests)
+[![License: MIT](https://img.shields.io/badge/License-MIT-475569?style=flat-square)](#license)
 
 <p align="center">
   <a href="https://berkaymanci.cloud/"><img src="https://img.shields.io/badge/WEB-berkaymanci.cloud-0F172A?style=for-the-badge&labelColor=1E293B" alt="berkaymanci.cloud" /></a>
@@ -158,6 +158,7 @@ Provider settings are persisted in Studio using per-provider URIs (`tradosllm://
 * API keys are encrypted via **Windows DPAPI (`ProtectedData`, `CurrentUser` scope)** under `%LOCALAPPDATA%\TradosLlmProvider\*.dpapi` and are never logged or stored in Studio project settings.
 * **Custom endpoint origin approval:** `Custom` endpoints loaded from `.sdlproj` files require local origin approval before sending segments. Saving a Custom endpoint in the Settings UI automatically records its approved origin in a DPAPI-protected `%LOCALAPPDATA%\TradosLlmProvider\custom-<origin-hash>-trusted.dpapi` marker so untrusted project files cannot silently exfiltrate segments to unapproved endpoints.
 * For confidential/NDA projects, select **Custom** and point to a local server (**LM Studio** or **Ollama**) so no text leaves your machine.
+* **No telemetry or automatic update checks:** The plugin makes no background network requests; new releases are checked and installed manually via [GitHub Releases](https://github.com/ismimberkay/trados-ai-api-plugin/releases/latest) or `InstallOrUpdate.cmd`.
 
 ### Uninstall & File Paths
 

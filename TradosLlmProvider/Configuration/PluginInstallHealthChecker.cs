@@ -32,12 +32,18 @@ namespace TradosLlmProvider.Configuration
         {
             return Inspect(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
         }
 
         public static PluginInstallHealthReport Inspect(string appDataRoot, string localAppDataRoot)
         {
-            var roots = new[] { appDataRoot, localAppDataRoot }
+            return Inspect(appDataRoot, localAppDataRoot, null);
+        }
+
+        public static PluginInstallHealthReport Inspect(string appDataRoot, string localAppDataRoot, string programDataRoot)
+        {
+            var roots = new[] { appDataRoot, localAppDataRoot, programDataRoot }
                 .Where(r => !string.IsNullOrWhiteSpace(r))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();

@@ -206,7 +206,7 @@ namespace TradosLlmProvider.Tests
             Assert.Single(fakeClient.Requests);
             Assert.Equal("OK", fakeClient.Requests[0].SourceText);
             Assert.Equal("Reply with OK only.", fakeClient.Requests[0].SystemPrompt);
-            Assert.True(capturedSettings.MaxTokens <= 32);
+            Assert.True(capturedSettings.MaxTokens <= 512);
             Assert.Contains("DeepSeek", viewModel.TestResultMessage);
             Assert.Contains("fake-model", viewModel.TestResultMessage);
         }
